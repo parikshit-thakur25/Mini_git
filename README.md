@@ -1,29 +1,61 @@
-# Mini Git
+# MiniGit v1.0
 
-A human-crafted **Mini Git** version-control engine in pure Python (`minigit/`) paired with a **FastAPI + Vanilla JS** GitHub-style code & history browser (`server/`, `web/`).
+An independently implemented, pure-Python miniature version-control system inspired by Git, paired with a live interactive web UI (**[minigit.parikshit07.tech](https://minigit.parikshit07.tech)**).
 
-## Structure
+## Architecture
 
-- `minigit/` — Pure-Python Git internals (zero external dependencies):
-  - `objects.py`: SHA-1 content-addressable store, zlib compression, blobs, binary trees, commits
-  - `index.py`: `.minigit/index` staging area
-  - `refs.py`: `HEAD`, branch refs, revision resolution
-  - `diff.py`: Unified diff generator
-  - `repo.py`: `Repository` API (`init`, `add`, `commit`, `status`, `log`, `branch`, `checkout`)
-  - `cli.py`: CLI (`python -m minigit <command>`)
-- `server/app.py` — FastAPI REST API + static file server
-- `web/` — GitHub-style Code & History Browser (Repositories, File Tree, Blob Viewer, Commit Log, Diffs, Object Inspector)
-
-## Run the Website
-
-```bash
-.venv/bin/uvicorn server.app:app --reload
+```mermaid
+flowchart LR
+    WD["Working Directory"] -->|"minigit add"| IDX[".minigit/index"]
+    IDX -->|"minigit commit"| OBJ[".minigit/objects (SHA-1 + zlib)"]
+    OBJ -->|"updates"| REF[".minigit/refs/heads/*"]
+    HEAD[".minigit/HEAD"] -->|"symbolic ref"| REF
 ```
 
-Then open http://127.0.0.1:8000 in your browser.
+---
 
-## Run Tests
+## Version-Wise Development Roadmap
+
+### Version 1.0 — Core Version Control System (Completed)
+
+- [x] Repository initialization (`init`)
+- [x] User configuration (`config`)
+- [x] SHA-1 hashing & content-addressable object storage
+- [x] `blob`, binary `tree`, and `commit` serialization & deserialization
+- [x] Staging area (`add`, `reset`, `rm`)
+- [x] File tracking (`status`), history (`log`), inspection (`show`)
+- [x] Line-based unified diffs (`diff`, `diff --staged`)
+- [x] File restoration (`restore` from index, `HEAD`, or `--source`)
+- [x] `.minigitignore` pattern filtering
+- [x] Branch management (`branch`, `checkout`, `switch`, `HEAD` & refs)
+- [x] Fast-forward & three-way merging (`merge`), conflict markers, and merge commits
+- [x] Interactive web browser, 4-layer architecture tracer, live CLI sandbox & Object X-Ray
+
+---
+
+### Version 2.0 — Advanced Version Control (Upcoming)
+
+- [ ] `stash`, `tag`, `reflog`, `cherry-pick`, `rebase`, `blame`, `bisect`
+- [ ] Detached `HEAD` enhancements, rename detection, merge abort
+- [ ] Garbage collection (`gc`), unreachable object detection, delta compression & packfiles
+- [ ] Performance benchmarking & storage optimization
+
+---
+
+### Version 3.0 — Remote Version Control System (Upcoming)
+
+- [ ] Remote configuration (`remote`), `clone`, `fetch`, `push`, `pull`
+- [ ] Remote branch tracking & object transfer protocol
+- [ ] Divergent history synchronization, authentication & network error recovery
+
+---
+
+## Run Locally & Test
 
 ```bash
-.venv/bin/pytest
+# Run automated test suite
+.venv/bin/python -m pytest -v
+
+# Run local web app
+.venv/bin/uvicorn server.app:app --reload
 ```

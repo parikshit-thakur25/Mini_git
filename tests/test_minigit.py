@@ -48,6 +48,38 @@ def test_core_lifecycle(tmp_path: Path) -> None:
     assert len(repo.log("main")) == 1
     assert repo.log("main")[0].oid == c1
 
+    # Version 1.0: config, .minigitignore, reset, rm, restore, merge
+    repo.set_config("user.name", "Parikshit")
+    repo.set_config("user.email", "p@minigit.local")
+    assert repo.read_config()["user.name"] == "Parikshit"
+
+    (tmp_path / ".minigitignore").write_text("*.log\n", encoding="utf-8")
+    (tmp_path / "debug.log").write_text("ignore me\n", encoding="utf-8")
+    assert "debug.log" not in repo.status().untracked
+
+    (tmp_path / "temp.txt").write_text("temp\n", encoding="utf-8")
+    repo.add(["temp.txt"])
+    repo.reset(["temp.txt"])
+    assert "temp.txt" in repo.status().untracked
+
+    # 3-way merge conflict & resolution
+    (tmp_path / "hello.txt").write_text("main-edit\n", encoding="utf-8")
+    repo.add(["hello.txt"])
+    repo.commit("main edit")
+    merge_res = repo.merge("feature")
+    assert merge_res["status"] == "conflict"
+    assert "hello.txt" in merge_res["conflicts"]
+    (tmp_path / "hello.txt").write_text("resolved\n", encoding="utf-8")
+    repo.add(["hello.txt"])
+    merge_commit = repo.commit("resolve conflict")
+    assert len(repo.get_commit(merge_commit).parents) == 2
+
+    # rm & restore
+    repo.rm(["sub/a.py"])
+    assert not (tmp_path / "sub" / "a.py").exists()
+    repo.restore(["sub/a.py"], source="HEAD")
+    assert (tmp_path / "sub" / "a.py").exists()
+
 
 def test_web_api(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(server_app, "DEFAULT_REPOS_DIR", tmp_path)

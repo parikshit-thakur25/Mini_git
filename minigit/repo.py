@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import fnmatch
+import json
 import os
 import time
 from dataclasses import dataclass
@@ -96,12 +98,36 @@ class Repository:
     # Staging & Trees
     # ------------------------------------------------------------------
 
+    def _load_ignore_patterns(self) -> list[str]:
+        ignore_file = self.worktree / ".minigitignore"
+        if not ignore_file.exists():
+            return []
+        return [
+            line.strip()
+            for line in ignore_file.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+
+    def _is_ignored(self, rel_path: str, patterns: list[str]) -> bool:
+        parts = rel_path.split("/")
+        for pat in patterns:
+            clean = pat.rstrip("/")
+            if fnmatch.fnmatch(rel_path, clean) or any(fnmatch.fnmatch(p, clean) for p in parts):
+                return True
+            if rel_path.startswith(f"{clean}/"):
+                return True
+        return False
+
     def _iter_worktree_files(self) -> list[Path]:
+        patterns = self._load_ignore_patterns()
         files: list[Path] = []
         for root, dirs, filenames in os.walk(self.worktree):
             dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
             for name in sorted(filenames):
-                files.append(Path(root) / name)
+                full = Path(root) / name
+                rel = full.relative_to(self.worktree).as_posix()
+                if not self._is_ignored(rel, patterns):
+                    files.append(full)
         return files
 
     def add(self, paths: list[str]) -> list[str]:
@@ -180,20 +206,32 @@ class Repository:
     def commit(
         self,
         message: str,
-        author: str = "Developer <dev@minigit.local>",
+        author: str | None = None,
     ) -> str:
         """Create a new commit from the current index and advance HEAD."""
         index = read_index(self.git_dir)
         if not index:
             raise ValueError("Nothing staged to commit")
 
+        if author is None:
+            cfg = self.read_config()
+            name = cfg.get("user.name", "Developer")
+            email = cfg.get("user.email", "dev@minigit.local")
+            author = f"{name} <{email}>"
+
         tree_oid = self._build_tree_from_index(index)
-        parent_oid = resolve_head(self.git_dir)
-        parents = [parent_oid] if parent_oid else []
+        merge_head_file = self.git_dir / "MERGE_HEAD"
+        head_oid = resolve_head(self.git_dir)
+
+        if merge_head_file.exists():
+            merge_oid = merge_head_file.read_text(encoding="utf-8").strip()
+            parents = [p for p in (head_oid, merge_oid) if p]
+        else:
+            parents = [head_oid] if head_oid else []
 
         # Avoid empty duplicate commits if tree is identical to parent
-        if parent_oid:
-            _, parent_raw = read_object(self.git_dir, parent_oid)
+        if head_oid and not merge_head_file.exists():
+            _, parent_raw = read_object(self.git_dir, head_oid)
             parent_commit = parse_commit(parent_raw)
             if parent_commit.tree == tree_oid:
                 raise ValueError("Nothing to commit, working tree matches HEAD")
@@ -209,6 +247,9 @@ class Repository:
         commit_oid = hash_object(
             self.git_dir, "commit", serialize_commit(commit_obj), write=True
         )
+
+        if merge_head_file.exists():
+            merge_head_file.unlink()
 
         is_sym, target = read_head(self.git_dir)
         if is_sym:
@@ -379,6 +420,242 @@ class Repository:
             write_head_detached(self.git_dir, oid)
 
         return oid
+
+    # ------------------------------------------------------------------
+    # Version 1.0: Config, Reset, Rm, Restore, Working Diff, Merge
+    # ------------------------------------------------------------------
+
+    def read_config(self) -> dict[str, str]:
+        cfg_file = self.git_dir / "config.json"
+        if not cfg_file.exists():
+            return {}
+        return json.loads(cfg_file.read_text(encoding="utf-8"))
+
+    def set_config(self, key: str, value: str) -> None:
+        cfg = self.read_config()
+        cfg[key] = value
+        (self.git_dir / "config.json").write_text(
+            json.dumps(cfg, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def reset(self, paths: list[str]) -> list[str]:
+        """Unstage files back to HEAD (or remove from index if unborn/new)."""
+        index = read_index(self.git_dir)
+        head_oid = resolve_head(self.git_dir)
+        head_files = (
+            self.read_tree_flat(self.get_commit(head_oid).tree) if head_oid else {}
+        )
+
+        unstaged: list[str] = []
+        for raw in paths:
+            rel = (self.worktree / raw).resolve().relative_to(self.worktree).as_posix()
+            if rel in head_files:
+                mode, blob_oid = head_files[rel]
+                _, data = read_object(self.git_dir, blob_oid)
+                index[rel] = IndexEntry(
+                    path=rel, oid=blob_oid, mode=mode, size=len(data), mtime_ns=0
+                )
+                unstaged.append(rel)
+            elif rel in index:
+                del index[rel]
+                unstaged.append(rel)
+            else:
+                raise FileNotFoundError(f"Path not in index: {raw}")
+
+        write_index(self.git_dir, index)
+        return unstaged
+
+    def rm(self, paths: list[str]) -> list[str]:
+        """Remove tracked files from both working tree and index."""
+        index = read_index(self.git_dir)
+        removed: list[str] = []
+        for raw in paths:
+            rel = (self.worktree / raw).resolve().relative_to(self.worktree).as_posix()
+            if rel not in index:
+                raise FileNotFoundError(f"Path not tracked: {raw}")
+            del index[rel]
+            disk_file = self.worktree / rel
+            if disk_file.exists():
+                disk_file.unlink()
+            removed.append(rel)
+        write_index(self.git_dir, index)
+        return removed
+
+    def restore(self, paths: list[str], source: str | None = None, staged: bool = False) -> list[str]:
+        """Restore files from index, HEAD, or a specified revision."""
+        index = read_index(self.git_dir)
+        source_files: dict[str, tuple[str, str]] | None = None
+        if source or staged:
+            rev = source or "HEAD"
+            commit = self.get_commit(rev)
+            source_files = self.read_tree_flat(commit.tree)
+
+        restored: list[str] = []
+        for raw in paths:
+            rel = (self.worktree / raw).resolve().relative_to(self.worktree).as_posix()
+            if source_files is not None:
+                if rel not in source_files:
+                    raise FileNotFoundError(f"Path '{rel}' not found in {source or 'HEAD'}")
+                mode, blob_oid = source_files[rel]
+            else:
+                if rel not in index:
+                    raise FileNotFoundError(f"Path '{rel}' not in index")
+                mode, blob_oid = index[rel].mode, index[rel].oid
+
+            _, data = read_object(self.git_dir, blob_oid)
+            if staged:
+                index[rel] = IndexEntry(
+                    path=rel, oid=blob_oid, mode=mode, size=len(data), mtime_ns=0
+                )
+            else:
+                dest = self.worktree / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+            restored.append(rel)
+
+        if staged:
+            write_index(self.git_dir, index)
+        return restored
+
+    def working_diff(self, staged: bool = False) -> list[FileDiff]:
+        """Diff worktree vs index (or index vs HEAD when staged=True)."""
+        index = read_index(self.git_dir)
+        if staged:
+            head_oid = resolve_head(self.git_dir)
+            head_files = (
+                self.read_tree_flat(self.get_commit(head_oid).tree) if head_oid else {}
+            )
+            all_paths = sorted(set(head_files.keys()) | set(index.keys()))
+            diffs: list[FileDiff] = []
+            for p in all_paths:
+                old_oid = head_files[p][1] if p in head_files else None
+                new_oid = index[p].oid if p in index else None
+                if old_oid == new_oid:
+                    continue
+                old_d = read_object(self.git_dir, old_oid)[1] if old_oid else None
+                new_d = read_object(self.git_dir, new_oid)[1] if new_oid else None
+                is_bin, patch = unified_diff_bytes(old_d, new_d, p)
+                st = "added" if old_oid is None else ("deleted" if new_oid is None else "modified")
+                diffs.append(FileDiff(p, st, old_oid, new_oid, is_bin, patch))
+            return diffs
+
+        diffs = []
+        for p, entry in sorted(index.items()):
+            old_d = read_object(self.git_dir, entry.oid)[1]
+            disk = self.worktree / p
+            new_d = disk.read_bytes() if disk.exists() else None
+            if new_d is not None and disk.exists():
+                if self.hash_file(disk, write=False) == entry.oid:
+                    continue
+            is_bin, patch = unified_diff_bytes(old_d, new_d, p)
+            st = "deleted" if new_d is None else "modified"
+            diffs.append(FileDiff(p, st, entry.oid, None, is_bin, patch))
+        return diffs
+
+    def _find_lca(self, oid_a: str, oid_b: str) -> str | None:
+        ancestors_a: set[str] = set()
+        q = [oid_a]
+        while q:
+            cur = q.pop(0)
+            if cur in ancestors_a:
+                continue
+            ancestors_a.add(cur)
+            q.extend(self.get_commit(cur).parents)
+
+        seen_b: set[str] = set()
+        q = [oid_b]
+        while q:
+            cur = q.pop(0)
+            if cur in ancestors_a:
+                return cur
+            if cur in seen_b:
+                continue
+            seen_b.add(cur)
+            q.extend(self.get_commit(cur).parents)
+        return None
+
+    def merge(self, branch_or_rev: str) -> dict:
+        """Merge `branch_or_rev` into HEAD (fast-forward or 3-way merge)."""
+        head_oid = resolve_head(self.git_dir)
+        other_oid = resolve_rev(self.git_dir, branch_or_rev)
+        if not head_oid or not other_oid:
+            raise ValueError(f"Cannot resolve branch or revision: {branch_or_rev}")
+        if head_oid == other_oid:
+            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
+
+        lca = self._find_lca(head_oid, other_oid)
+        if not lca:
+            raise ValueError("Refusing to merge unrelated histories")
+        if lca == other_oid:
+            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
+
+        if lca == head_oid:
+            cur_branch = current_branch(self.git_dir)
+            self.checkout(other_oid)
+            if cur_branch:
+                write_ref(self.git_dir, f"refs/heads/{cur_branch}", other_oid)
+                write_head_symbolic(self.git_dir, f"refs/heads/{cur_branch}")
+            return {"status": "fast-forward", "oid": other_oid, "conflicts": []}
+
+        base_files = self.read_tree_flat(self.get_commit(lca).tree)
+        ours_files = self.read_tree_flat(self.get_commit(head_oid).tree)
+        theirs_files = self.read_tree_flat(self.get_commit(other_oid).tree)
+
+        all_paths = sorted(set(base_files) | set(ours_files) | set(theirs_files))
+        new_index: dict[str, IndexEntry] = {}
+        conflicts: list[str] = []
+
+        for rel in all_paths:
+            b_oid = base_files[rel][1] if rel in base_files else None
+            o_entry = ours_files.get(rel)
+            t_entry = theirs_files.get(rel)
+            o_oid = o_entry[1] if o_entry else None
+            t_oid = t_entry[1] if t_entry else None
+
+            chosen = None
+            if o_oid == t_oid or t_oid == b_oid:
+                chosen = o_entry
+            elif o_oid == b_oid:
+                chosen = t_entry
+            else:
+                # Conflict
+                o_txt = read_object(self.git_dir, o_oid)[1].decode("utf-8", "replace") if o_oid else ""
+                t_txt = read_object(self.git_dir, t_oid)[1].decode("utf-8", "replace") if t_oid else ""
+                merged_txt = (
+                    f"<<<<<<< HEAD\n{o_txt.rstrip(chr(10))}\n=======\n"
+                    f"{t_txt.rstrip(chr(10))}\n>>>>>>> {branch_or_rev}\n"
+                ).encode("utf-8")
+                dest = self.worktree / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(merged_txt)
+                c_oid = hash_object(self.git_dir, "blob", merged_txt, write=True)
+                new_index[rel] = IndexEntry(
+                    path=rel, oid=c_oid, mode="100644", size=len(merged_txt), mtime_ns=0
+                )
+                conflicts.append(rel)
+                continue
+
+            dest = self.worktree / rel
+            if chosen:
+                mode, blob_oid = chosen
+                data = read_object(self.git_dir, blob_oid)[1]
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+                new_index[rel] = IndexEntry(
+                    path=rel, oid=blob_oid, mode=mode, size=len(data), mtime_ns=0
+                )
+            elif dest.exists():
+                dest.unlink()
+
+        write_index(self.git_dir, new_index)
+        merge_head_file = self.git_dir / "MERGE_HEAD"
+        if conflicts:
+            merge_head_file.write_text(f"{other_oid}\n", encoding="utf-8")
+            return {"status": "conflict", "oid": None, "conflicts": conflicts}
+
+        merge_head_file.write_text(f"{other_oid}\n", encoding="utf-8")
+        commit_oid = self.commit(f"Merge branch '{branch_or_rev}'")
+        return {"status": "merged", "oid": commit_oid, "conflicts": []}
 
     # ------------------------------------------------------------------
     # Web Browser / Inspection Helpers
