@@ -1625,35 +1625,35 @@ h3 {
   50% { transform: translate(-50%, 4px); }
 }
 
-/* Buttery Page Slide Transitions */
+/* Hinged Obtuse-Angle Screen Turn (115deg corner pivot) */
 .slide-up {
-  animation: pageSlideUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: bottom left;
+  animation: pivotInForward 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .slide-down {
-  animation: pageSlideDown 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: bottom left;
+  animation: pivotInBack 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes pageSlideUp {
+@keyframes pivotInForward {
   from {
     opacity: 0;
-    transform: translateY(34px);
+    transform: rotate(115deg);
   }
-
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: rotate(0deg);
   }
 }
 
-@keyframes pageSlideDown {
+@keyframes pivotInBack {
   from {
     opacity: 0;
-    transform: translateY(-34px);
+    transform: rotate(-115deg);
   }
-
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: rotate(0deg);
   }
 }
