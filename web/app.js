@@ -1,0 +1,894 @@
+const state = {
+  repo: null,
+  branch: "main",
+  branches: {},
+  path: "",
+  tab: "code",
+  blobPath: null,
+  blobContent: "",
+};
+
+const $ = (id) => document.getElementById(id);
+
+const ICONS = {
+  dir: `<svg class="entry-icon entry-dir" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 3.5h4.5l1.5 1.5h7v7.5h-13z"/></svg>`,
+  file: `<svg class="entry-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 1.5h6.5l3.5 3.5v9.5h-10z"/><path d="M9.5 1.5v3.5h3.5"/></svg>`,
+};
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Request failed");
+  }
+  return res.json();
+}
+
+function esc(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function fmtDate(ts) {
+  if (!ts) return "-";
+  return new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + "Z";
+}
+
+function setHash(hash) {
+  if (location.hash !== hash) location.hash = hash;
+}
+
+// ---------------------------------------------------------------------------
+// Theme Toggle
+// ---------------------------------------------------------------------------
+
+$("theme-toggle").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("minigit-theme", next); } catch (e) {}
+});
+
+// ---------------------------------------------------------------------------
+// Hero Live Commit DAG Canvas
+// ---------------------------------------------------------------------------
+
+function initHeroCanvas() {
+  const canvas = $("heroCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  const frames = [
+    { cmd: "minigit add src/main.py README.md", out: "staged 2 files -> .minigit/index (sha1)" },
+    { cmd: 'minigit commit -m "initial commit"', out: "[a1c4e09] initial commit (tree 4b825dc)" },
+    { cmd: "minigit checkout -b feature/docs", out: "Switched to a new branch 'feature/docs'" },
+    { cmd: 'minigit commit -m "docs: add usage"', out: "[8f3a1c2] docs: add usage (parent a1c4e09)" },
+  ];
+
+  let step = 0;
+  let tick = 0;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  function draw() {
+    const w = canvas.getBoundingClientRect().width;
+    const h = canvas.getBoundingClientRect().height;
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle grid
+    ctx.strokeStyle = isLight ? "rgba(15,23,42,0.05)" : "rgba(148,163,184,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 24; x < w; x += 32) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = 24; y < h; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.08);
+    const yMain = h * 0.62;
+    const yFeat = h * 0.3;
+
+    // Edges
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ff6b2b";
+    ctx.beginPath();
+    ctx.moveTo(w * 0.16, yMain);
+    ctx.lineTo(w * 0.44, yMain);
+    if (step >= 1) {
+      ctx.lineTo(w * 0.68, yMain);
+    }
+    ctx.stroke();
+
+    if (step >= 2) {
+      ctx.strokeStyle = "#ff2e93";
+      ctx.beginPath();
+      ctx.moveTo(w * 0.44, yMain);
+      ctx.bezierCurveTo(w * 0.55, yMain, w * 0.55, yFeat, w * 0.68, yFeat);
+      if (step >= 3) ctx.lineTo(w * 0.86, yFeat);
+      ctx.stroke();
+    }
+
+    function node(x, y, color, label, active) {
+      if (active) {
+        ctx.beginPath();
+        ctx.arc(x, y, 12 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = color + "28";
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.fillStyle = isLight ? "#0f172a" : "#cbd5e1";
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.fillText(label, x - 22, y + 22);
+    }
+
+    node(w * 0.16, yMain, "#94a3b8", "worktree", step === 0);
+    node(w * 0.44, yMain, step === 0 ? "#f59e0b" : "#ff6b2b", "a1c4e09", step <= 1);
+    if (step >= 1) node(w * 0.68, yMain, "#ff6b2b", "5dab772 (main)", step === 1);
+    if (step >= 2) node(w * 0.68, yFeat, "#ff2e93", "HEAD -> feat", step === 2);
+    if (step >= 3) node(w * 0.86, yFeat, "#ff2e93", "8f3a1c2", step === 3);
+
+    tick++;
+    if (tick % 160 === 0) {
+      step = (step + 1) % frames.length;
+      $("heroTyped").textContent = frames[step].cmd;
+      $("heroOut").textContent = frames[step].out;
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ---------------------------------------------------------------------------
+// Interactive 4-Layer Architecture Tracer
+// ---------------------------------------------------------------------------
+
+const ARCH_NODES = [
+  // Layer 1: Entry
+  { id: "cli", layer: 0, x: 250, y: 28, w: 220, h: 52, title: "cli.py", sub: "argparse CLI", color: "#ff6b2b" },
+  { id: "api", layer: 0, x: 630, y: 28, w: 220, h: 52, title: "server/app.py", sub: "FastAPI REST + UI", color: "#ff6b2b" },
+  // Layer 2: Core
+  { id: "repo", layer: 1, x: 400, y: 138, w: 300, h: 56, title: "Repository (repo.py)", sub: "orchestration & tree walks", color: "#f59e0b" },
+  // Layer 3: Engine modules
+  { id: "objects", layer: 2, x: 70, y: 258, w: 210, h: 56, title: "objects.py", sub: "SHA-1 + zlib + binary trees", color: "#ff6b2b" },
+  { id: "index", layer: 2, x: 320, y: 258, w: 210, h: 56, title: "index.py", sub: "staging entries JSON", color: "#f59e0b" },
+  { id: "refs", layer: 2, x: 570, y: 258, w: 210, h: 56, title: "refs.py", sub: "HEAD & branch pointers", color: "#10b981" },
+  { id: "diff", layer: 2, x: 820, y: 258, w: 210, h: 56, title: "diff.py", sub: "Myers / unified patch", color: "#ff2e93" },
+  // Layer 4: Disk
+  { id: "disk_obj", layer: 3, x: 70, y: 382, w: 210, h: 52, title: ".minigit/objects/", sub: "blobs, trees, commits", color: "#94a3b8" },
+  { id: "disk_idx", layer: 3, x: 320, y: 382, w: 210, h: 52, title: ".minigit/index", sub: "staged path -> oid", color: "#94a3b8" },
+  { id: "disk_refs", layer: 3, x: 570, y: 382, w: 210, h: 52, title: ".minigit/refs/heads/", sub: "branch -> commit oid", color: "#94a3b8" },
+  { id: "disk_head", layer: 3, x: 820, y: 382, w: 210, h: 52, title: ".minigit/HEAD", sub: "symbolic ref or oid", color: "#94a3b8" },
+];
+
+const ARCH_EDGES = [
+  ["cli", "repo"], ["api", "repo"],
+  ["repo", "objects"], ["repo", "index"], ["repo", "refs"], ["repo", "diff"],
+  ["objects", "disk_obj"], ["index", "disk_idx"], ["refs", "disk_refs"], ["refs", "disk_head"],
+];
+
+const TRACES = {
+  all: {
+    kicker: "OVERVIEW",
+    title: "Complete Python MiniGit Pipeline",
+    lead: "Every CLI command and FastAPI endpoint flows through Repository (repo.py), which delegates to four focused pure-Python modules.",
+    nodes: ARCH_NODES.map((n) => n.id),
+    edges: ARCH_EDGES.map((e) => e.join("->")),
+    steps: [
+      "CLI (cli.py) or FastAPI (server/app.py) parses user intent and opens Repository.find().",
+      "repo.py coordinates staging, tree construction, commits, status, and diffs.",
+      "Each subsystem reads and writes its own dedicated file inside .minigit/.",
+    ],
+    facts: { "Core Deps": "0 (Python stdlib only)", "Object Format": "Git SHA-1 + zlib", "Web Stack": "FastAPI + Vanilla JS" },
+  },
+  init: {
+    kicker: "MINIGIT INIT",
+    title: "Initialize .minigit/ repository",
+    lead: "Creates the content-addressable directory skeleton and sets HEAD to refs/heads/main.",
+    nodes: ["cli", "api", "repo", "refs", "disk_obj", "disk_refs", "disk_head"],
+    edges: ["cli->repo", "api->repo", "repo->refs", "refs->disk_head"],
+    steps: [
+      "Repository.init() creates .minigit/objects/ and .minigit/refs/heads/.",
+      "refs.write_head_symbolic() writes 'ref: refs/heads/main' into .minigit/HEAD.",
+    ],
+    facts: { "Command": "python -m minigit init", "Writes": ".minigit/HEAD", "Initial Branch": "main (unborn)" },
+  },
+  add: {
+    kicker: "MINIGIT ADD",
+    title: "Hash blobs & update staging index",
+    lead: "Reads working files, compresses them as Git blobs, and records their OIDs in .minigit/index.",
+    nodes: ["cli", "repo", "objects", "index", "disk_obj", "disk_idx"],
+    edges: ["cli->repo", "repo->objects", "repo->index", "objects->disk_obj", "index->disk_idx"],
+    steps: [
+      "objects.hash_object() prepends 'blob <size>\\0', computes SHA-1, and writes zlib bytes to .minigit/objects/.",
+      "index.write_index() records relative path, blob OID, mode, size, and mtime_ns.",
+    ],
+    facts: { "Command": "minigit add <paths>", "Writes": "objects/ + index", "Deduplication": "Identical files share 1 blob" },
+  },
+  commit: {
+    kicker: "MINIGIT COMMIT",
+    title: "Build binary tree & advance branch ref",
+    lead: "Converts the flat index into nested binary trees, writes a commit object, and moves the branch pointer.",
+    nodes: ["cli", "api", "repo", "index", "objects", "refs", "disk_idx", "disk_obj", "disk_refs", "disk_head"],
+    edges: ["cli->repo", "api->repo", "repo->index", "repo->objects", "repo->refs", "index->disk_idx", "objects->disk_obj", "refs->disk_refs", "refs->disk_head"],
+    steps: [
+      "repo._build_tree_from_index() writes nested Git binary tree objects bottom-up.",
+      "refs.resolve_head() fetches the parent commit OID.",
+      "objects.hash_object() writes the serialized commit and refs.write_ref() updates the active branch.",
+    ],
+    facts: { "Command": "minigit commit -m '...'", "Objects Created": "tree(s) + commit", "Ref Updated": ".minigit/refs/heads/<branch>" },
+  },
+  status: {
+    kicker: "MINIGIT STATUS",
+    title: "Three-way compare: HEAD vs Index vs Disk",
+    lead: "Detects staged, modified, and untracked files without writing any objects.",
+    nodes: ["cli", "repo", "refs", "objects", "index", "disk_head", "disk_refs", "disk_obj", "disk_idx"],
+    edges: ["cli->repo", "repo->refs", "repo->objects", "repo->index", "refs->disk_head", "refs->disk_refs", "objects->disk_obj", "index->disk_idx"],
+    steps: [
+      "Reads HEAD commit tree and flattens it into {path: blob_oid}.",
+      "Compares HEAD vs .minigit/index for staged changes.",
+      "Hashes working tree files in memory (write=False) vs index for modified/untracked files.",
+    ],
+    facts: { "Command": "minigit status", "Disk Writes": "None (read-only)", "Checks": "staged / modified / untracked" },
+  },
+  log: {
+    kicker: "MINIGIT LOG",
+    title: "Walk parent commit chain",
+    lead: "Starts from HEAD or a branch ref and traverses parent OIDs backwards.",
+    nodes: ["cli", "api", "repo", "refs", "objects", "disk_head", "disk_refs", "disk_obj"],
+    edges: ["cli->repo", "api->repo", "repo->refs", "repo->objects", "refs->disk_head", "refs->disk_refs", "objects->disk_obj"],
+    steps: [
+      "refs.resolve_rev() resolves HEAD or branch name to a 40-char commit OID.",
+      "objects.read_object() + parse_commit() reads each commit and queues its parent OIDs.",
+    ],
+    facts: { "Command": "minigit log", "API": "GET /api/repos/{name}/commits", "Traversal": "BFS over parent OIDs" },
+  },
+  branch: {
+    kicker: "MINIGIT BRANCH",
+    title: "Create or list branch pointers",
+    lead: "A branch is just a 41-byte file in .minigit/refs/heads/ holding a commit hash.",
+    nodes: ["cli", "api", "repo", "refs", "disk_refs", "disk_head"],
+    edges: ["cli->repo", "api->repo", "repo->refs", "refs->disk_refs", "refs->disk_head"],
+    steps: [
+      "refs.resolve_rev('HEAD') gets the current commit OID.",
+      "refs.write_ref() writes that OID to .minigit/refs/heads/<name>.",
+    ],
+    facts: { "Command": "minigit branch <name>", "Cost": "O(1) — single 41B file", "API": "POST /api/repos/{name}/branches" },
+  },
+  checkout: {
+    kicker: "MINIGIT CHECKOUT",
+    title: "Restore working tree & move HEAD",
+    lead: "Expands the target commit's tree onto disk, rebuilds the index, and updates HEAD.",
+    nodes: ["cli", "repo", "refs", "objects", "index", "disk_refs", "disk_head", "disk_obj", "disk_idx"],
+    edges: ["cli->repo", "repo->refs", "repo->objects", "repo->index", "refs->disk_refs", "refs->disk_head", "objects->disk_obj", "index->disk_idx"],
+    steps: [
+      "Resolves target branch/OID and reads its flattened tree.",
+      "Removes files not in target tree and writes target blobs to the working directory.",
+      "Rebuilds .minigit/index and updates .minigit/HEAD.",
+    ],
+    facts: { "Command": "minigit checkout <target>", "Updates": "Worktree + index + HEAD", "Supports": "Branches & detached OIDs" },
+  },
+  webdiff: {
+    kicker: "WEB DIFF VIEWER",
+    title: "Compute color-coded unified diffs",
+    lead: "Powers the Commits & Diffs tab in the browser by comparing a commit's tree against its parent.",
+    nodes: ["api", "repo", "objects", "diff", "disk_obj"],
+    edges: ["api->repo", "repo->objects", "repo->diff", "objects->disk_obj"],
+    steps: [
+      "GET /api/repos/{name}/commits/{oid} calls repo.commit_diff(oid).",
+      "Flattens parent tree and commit tree, skipping unchanged blob OIDs.",
+      "diff.unified_diff_bytes() emits unified patches rendered with green/red/cyan highlights.",
+    ],
+    facts: { "Endpoint": "GET .../commits/{oid}", "Binary Safe": "Detects NUL bytes", "UI": "Commits & Diffs tab" },
+  },
+};
+
+function renderArchitectureSvg() {
+  const svg = $("archSvg");
+  if (!svg) return;
+  const ns = "http://www.w3.org/2000/svg";
+  const nodeMap = Object.fromEntries(ARCH_NODES.map((n) => [n.id, n]));
+
+  let html = "";
+  for (const [fromId, toId] of ARCH_EDGES) {
+    const a = nodeMap[fromId];
+    const b = nodeMap[toId];
+    const x1 = a.x + a.w / 2;
+    const y1 = a.y + a.h;
+    const x2 = b.x + b.w / 2;
+    const y2 = b.y;
+    const my = (y1 + y2) / 2;
+    html += `<path class="arch-edge" data-edge="${fromId}->${toId}" d="M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}" fill="none" stroke="${b.color}" stroke-width="2" opacity="0.65" />`;
+  }
+
+  for (const n of ARCH_NODES) {
+    html += `
+      <g class="arch-node" data-node="${n.id}">
+        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="var(--surface)" stroke="${n.color}" stroke-width="1.6" />
+        <text x="${n.x + 14}" y="${n.y + 22}" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600">${n.title}</text>
+        <text x="${n.x + 14}" y="${n.y + 39}" fill="var(--muted)" font-family="Space Grotesk, sans-serif" font-size="11.5">${n.sub}</text>
+      </g>`;
+  }
+
+  svg.innerHTML = html;
+
+  svg.querySelectorAll(".arch-node").forEach((el) => {
+    el.addEventListener("click", () => {
+      const id = el.dataset.node;
+      const match = Object.keys(TRACES).find((k) => k !== "all" && TRACES[k].nodes.includes(id));
+      applyTrace(match || "all");
+    });
+  });
+
+  $("archPicks").querySelectorAll(".arch-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyTrace(btn.dataset.trace));
+  });
+
+  applyTrace("all");
+}
+
+function applyTrace(key) {
+  const t = TRACES[key] || TRACES.all;
+  $("archPicks").querySelectorAll(".arch-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.trace === key);
+  });
+
+  document.querySelectorAll(".arch-node").forEach((el) => {
+    el.classList.toggle("dimmed", !t.nodes.includes(el.dataset.node));
+  });
+  document.querySelectorAll(".arch-edge").forEach((el) => {
+    const active = t.edges.includes(el.dataset.edge);
+    el.classList.toggle("dimmed", !active);
+    el.setAttribute("stroke-width", active ? "2.6" : "1.5");
+  });
+
+  $("archKicker").textContent = t.kicker;
+  $("archTitle").textContent = t.title;
+  $("archLead").textContent = t.lead;
+  $("archSteps").innerHTML = t.steps.map((s) => `<li>${esc(s)}</li>`).join("");
+  $("archFacts").innerHTML = Object.entries(t.facts)
+    .map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
+    .join("");
+}
+
+// ---------------------------------------------------------------------------
+// Hash Router
+// ---------------------------------------------------------------------------
+
+async function handleRoute() {
+  const raw = location.hash.replace(/^#\/?/, "");
+
+  document.querySelectorAll(".nav-link").forEach((a) => a.classList.remove("active"));
+
+  if (!raw || raw === "architecture") {
+    $("view-home").hidden = false;
+    $("view-repos").hidden = true;
+    $("view-repo").hidden = true;
+    $("repo-crumb-sep").hidden = true;
+    $("topbar-repo-name").hidden = true;
+
+    const navKey = raw === "architecture" ? "architecture" : "overview";
+    document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
+    if (raw === "architecture") {
+      $("architecture").scrollIntoView({ behavior: "smooth" });
+    }
+    return;
+  }
+
+  if (raw === "repos") {
+    document.querySelector('.nav-link[data-nav="repos"]')?.classList.add("active");
+    await showReposView();
+    return;
+  }
+
+  const parts = raw.split("/").map(decodeURIComponent);
+  if (parts[0] === "repo" && parts[1]) {
+    document.querySelector('.nav-link[data-nav="repos"]')?.classList.add("active");
+    const repoName = parts[1];
+    const mode = parts[2] || "tree";
+    const rev = parts[3] || "main";
+    const restPath = parts.slice(4).join("/");
+
+    if (state.repo !== repoName) {
+      await loadRepoMeta(repoName);
+    }
+    $("view-home").hidden = true;
+    $("view-repos").hidden = true;
+    $("view-repo").hidden = false;
+
+    if (mode === "commits") {
+      state.branch = rev;
+      renderBranchSelect();
+      switchTab("commits", false);
+      await loadCommitsView();
+    } else if (mode === "commit" && rev) {
+      switchTab("commits", false);
+      await loadCommitDetail(rev);
+    } else if (mode === "blob") {
+      state.branch = rev;
+      state.blobPath = restPath;
+      state.path = restPath.includes("/") ? restPath.split("/").slice(0, -1).join("/") : "";
+      renderBranchSelect();
+      switchTab("code", false);
+      await loadCodeView();
+    } else {
+      state.branch = rev;
+      state.path = restPath;
+      state.blobPath = null;
+      renderBranchSelect();
+      switchTab("code", false);
+      await loadCodeView();
+    }
+    return;
+  }
+
+  await showReposView();
+}
+
+// ---------------------------------------------------------------------------
+// Repositories List & Browser
+// ---------------------------------------------------------------------------
+
+async function showReposView() {
+  state.repo = null;
+  $("view-home").hidden = true;
+  $("view-repos").hidden = false;
+  $("view-repo").hidden = true;
+  $("repo-crumb-sep").hidden = true;
+  $("topbar-repo-name").hidden = true;
+
+  const repos = await api("/api/repos");
+  $("repos-count").textContent = `${repos.length} repositories`;
+  const tbody = $("repos-tbody");
+
+  if (!repos.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted">No repositories yet. Click + Init Repo.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = repos
+    .map(
+      (r) => `
+      <tr data-repo="${esc(r.name)}">
+        <td><strong style="color:var(--accent)">${esc(r.name)}</strong></td>
+        <td><code>${esc(r.branch || "main")}</code></td>
+        <td class="muted">${r.latest_commit ? esc(r.latest_commit.message) : "(empty)"}</td>
+        <td class="num"><code>${r.commit_count}</code></td>
+      </tr>`
+    )
+    .join("");
+
+  tbody.querySelectorAll("tr[data-repo]").forEach((row) => {
+    row.addEventListener("click", () => {
+      setHash(`#/repo/${encodeURIComponent(row.dataset.repo)}/tree/main`);
+    });
+  });
+}
+
+async function loadRepoMeta(name) {
+  state.repo = name;
+  $("repo-crumb-sep").hidden = false;
+  $("topbar-repo-name").hidden = false;
+  $("topbar-repo-name").textContent = name;
+  $("topbar-repo-name").href = `#/repo/${encodeURIComponent(name)}/tree/main`;
+
+  const summary = await api(`/api/repos/${encodeURIComponent(name)}/summary`);
+  state.branches = summary.branches;
+  const names = Object.keys(summary.branches);
+  if (!names.includes(state.branch)) {
+    state.branch = summary.active_branch && names.includes(summary.active_branch)
+      ? summary.active_branch
+      : names[0] || "main";
+  }
+  renderBranchSelect();
+}
+
+function renderBranchSelect() {
+  const sel = $("branch-select");
+  const names = Object.keys(state.branches);
+  if (!names.length) {
+    sel.innerHTML = `<option value="main">main (unborn)</option>`;
+    return;
+  }
+  sel.innerHTML = names
+    .map((b) => `<option value="${esc(b)}" ${b === state.branch ? "selected" : ""}>${esc(b)}</option>`)
+    .join("");
+}
+
+function switchTab(tab, navigate = true) {
+  state.tab = tab;
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+  $("tab-code").hidden = tab !== "code";
+  $("tab-commits").hidden = tab !== "commits";
+
+  if (navigate && state.repo) {
+    if (tab === "code") {
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(state.branch)}`);
+    } else {
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/commits/${encodeURIComponent(state.branch)}`);
+    }
+  }
+}
+
+function renderBreadcrumbs() {
+  const container = $("code-breadcrumbs");
+  const parts = state.path ? state.path.split("/") : [];
+  let html = `<button data-path="">${esc(state.repo)}</button>`;
+  let acc = "";
+  for (const part of parts) {
+    acc = acc ? `${acc}/${part}` : part;
+    html += `<span class="muted">/</span><button data-path="${esc(acc)}">${esc(part)}</button>`;
+  }
+  if (state.blobPath) {
+    html += `<span class="muted">/</span><strong>${esc(state.blobPath.split("/").pop())}</strong>`;
+  }
+  container.innerHTML = html;
+  container.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.path;
+      const suffix = p ? `/${p.split("/").map(encodeURIComponent).join("/")}` : "";
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(state.branch)}${suffix}`);
+    });
+  });
+}
+
+async function loadCodeView() {
+  renderBreadcrumbs();
+  const hasCommits = Object.keys(state.branches).length > 0;
+  $("empty-repo-banner").hidden = hasCommits;
+  $("tree-card").hidden = !hasCommits || Boolean(state.blobPath);
+  $("blob-card").hidden = !state.blobPath;
+  $("readme-card").hidden = true;
+
+  if (!hasCommits) return;
+
+  if (state.blobPath) {
+    const blob = await api(
+      `/api/repos/${encodeURIComponent(state.repo)}/blob?rev=${encodeURIComponent(state.branch)}&path=${encodeURIComponent(state.blobPath)}`
+    );
+    state.blobContent = blob.content || "";
+    $("blob-path").textContent = blob.path;
+    $("blob-size").textContent = `${blob.size} B`;
+    const oidBtn = $("blob-oid-btn");
+    oidBtn.textContent = blob.oid.slice(0, 7);
+    oidBtn.onclick = () => openObjectInspector(blob.oid);
+
+    if (blob.is_binary) {
+      $("blob-content").innerHTML = `<div style="padding:16px" class="muted">Binary blob (${blob.size} bytes)</div>`;
+    } else {
+      const rows = blob.content
+        .split("\n")
+        .map((line, i) => `<tr><td class="line-no">${i + 1}</td><td>${esc(line)}</td></tr>`)
+        .join("");
+      $("blob-content").innerHTML = `<table class="code-lines"><tbody>${rows}</tbody></table>`;
+    }
+    return;
+  }
+
+  const [treeData, commits] = await Promise.all([
+    api(`/api/repos/${encodeURIComponent(state.repo)}/tree?rev=${encodeURIComponent(state.branch)}&path=${encodeURIComponent(state.path)}`),
+    api(`/api/repos/${encodeURIComponent(state.repo)}/commits?rev=${encodeURIComponent(state.branch)}&limit=1`),
+  ]);
+
+  const latest = commits[0];
+  $("latest-commit-bar").innerHTML = latest
+    ? `<span><strong>${esc(latest.author.split("<")[0].trim())}</strong>: ${esc(latest.message)}</span>
+       <button class="oid-pill" data-oid="${latest.oid}">${latest.oid.slice(0, 7)}</button>`
+    : "";
+  const latestBtn = $("latest-commit-bar").querySelector(".oid-pill");
+  if (latestBtn) latestBtn.addEventListener("click", () => openObjectInspector(latestBtn.dataset.oid));
+
+  const rows = $("tree-rows");
+  let rowsHtml = "";
+  if (state.path) {
+    const parentPath = state.path.split("/").slice(0, -1).join("/");
+    rowsHtml += `<tr data-up="${esc(parentPath)}"><td colspan="2" class="muted">..</td></tr>`;
+  }
+
+  for (const entry of treeData.entries) {
+    const icon = entry.type === "tree" ? ICONS.dir : ICONS.file;
+    const cls = entry.type === "tree" ? "entry-dir" : "";
+    rowsHtml += `
+      <tr data-type="${entry.type}" data-path="${esc(entry.path)}">
+        <td><div class="entry-cell">${icon}<span class="${cls}">${esc(entry.name)}</span></div></td>
+        <td class="num"><button class="oid-pill" data-oid="${entry.oid}">${entry.oid.slice(0, 7)}</button></td>
+      </tr>`;
+  }
+  rows.innerHTML = rowsHtml;
+
+  rows.querySelectorAll("tr").forEach((row) => {
+    row.addEventListener("click", (e) => {
+      if (e.target.classList.contains("oid-pill")) {
+        e.stopPropagation();
+        openObjectInspector(e.target.dataset.oid);
+        return;
+      }
+      if (row.dataset.up !== undefined) {
+        const up = row.dataset.up;
+        const suffix = up ? `/${up.split("/").map(encodeURIComponent).join("/")}` : "";
+        setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(state.branch)}${suffix}`);
+      } else if (row.dataset.type === "tree") {
+        const suffix = row.dataset.path.split("/").map(encodeURIComponent).join("/");
+        setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(state.branch)}/${suffix}`);
+      } else {
+        const suffix = row.dataset.path.split("/").map(encodeURIComponent).join("/");
+        setHash(`#/repo/${encodeURIComponent(state.repo)}/blob/${encodeURIComponent(state.branch)}/${suffix}`);
+      }
+    });
+  });
+
+  const readmeEntry = treeData.entries.find((e) => e.type === "blob" && e.name.toLowerCase() === "readme.md");
+  if (readmeEntry) {
+    const readme = await api(
+      `/api/repos/${encodeURIComponent(state.repo)}/blob?rev=${encodeURIComponent(state.branch)}&path=${encodeURIComponent(readmeEntry.path)}`
+    );
+    $("readme-card").hidden = false;
+    $("readme-content").textContent = readme.content || "";
+  }
+}
+
+async function loadCommitsView() {
+  $("commits-branch-label").textContent = state.branch;
+  $("commits-list").hidden = false;
+  $("commit-detail").hidden = true;
+  $("btn-back-commits").hidden = true;
+
+  if (!Object.keys(state.branches).length) {
+    $("commits-list").innerHTML = `<div class="empty-panel muted">No commits yet.</div>`;
+    return;
+  }
+
+  const commits = await api(
+    `/api/repos/${encodeURIComponent(state.repo)}/commits?rev=${encodeURIComponent(state.branch)}`
+  );
+  $("commits-list").innerHTML = commits
+    .map(
+      (c) => `
+      <div class="commit-row">
+        <div class="commit-left">
+          <span class="commit-dot"></span>
+          <div>
+            <div class="commit-msg" data-oid="${c.oid}">${esc(c.message)}</div>
+            <div class="muted" style="font-size:12px">${esc(c.author)} &bull; ${fmtDate(c.timestamp)}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="oid-pill" data-inspect="${c.oid}">${c.oid.slice(0, 7)}</button>
+          <button class="btn btn-secondary btn-sm" data-diff="${c.oid}">View Diff</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  $("commits-list").querySelectorAll("[data-diff], .commit-msg").forEach((el) => {
+    el.addEventListener("click", () => {
+      const oid = el.dataset.diff || el.dataset.oid;
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/commit/${oid}`);
+    });
+  });
+  $("commits-list").querySelectorAll("[data-inspect]").forEach((el) => {
+    el.addEventListener("click", () => openObjectInspector(el.dataset.inspect));
+  });
+}
+
+async function loadCommitDetail(oid) {
+  const data = await api(
+    `/api/repos/${encodeURIComponent(state.repo)}/commits/${encodeURIComponent(oid)}`
+  );
+  $("commits-branch-label").textContent = oid.slice(0, 7);
+  $("commits-list").hidden = true;
+  $("commit-detail").hidden = false;
+  $("btn-back-commits").hidden = false;
+
+  const c = data.commit;
+  const diffsHtml = data.diffs
+    .map((d) => {
+      const linesHtml = d.patch
+        .split("\n")
+        .map((line) => {
+          let cls = "";
+          if (line.startsWith("+") && !line.startsWith("+++")) cls = "add";
+          else if (line.startsWith("-") && !line.startsWith("---")) cls = "del";
+          else if (line.startsWith("@@")) cls = "hunk";
+          return `<div class="diff-line ${cls}">${esc(line)}</div>`;
+        })
+        .join("");
+      return `
+        <div class="panel">
+          <div class="panel-head">
+            <strong>${esc(d.path)}</strong>
+            <span class="diff-badge diff-${d.status}">${d.status}</span>
+          </div>
+          <div class="diff-lines">${linesHtml}</div>
+        </div>`;
+    })
+    .join("");
+
+  $("commit-detail").innerHTML = `
+    <div class="panel">
+      <div class="panel-head">
+        <strong>${esc(c.message)}</strong>
+        <button class="oid-pill" id="detail-inspect-oid">${c.oid.slice(0, 7)}</button>
+      </div>
+      <div style="padding:12px 16px" class="muted">
+        Author: ${esc(c.author)} &bull; ${fmtDate(c.timestamp)} &bull; Tree: <code>${c.tree.slice(0, 7)}</code>
+      </div>
+    </div>
+    ${diffsHtml || '<div class="panel empty-panel muted">No file changes in this commit.</div>'}
+  `;
+
+  $("detail-inspect-oid").addEventListener("click", () => openObjectInspector(c.oid));
+}
+
+// ---------------------------------------------------------------------------
+// Modals (Object X-Ray, Init Repo, Branch, Commit)
+// ---------------------------------------------------------------------------
+
+function openModal(title, html) {
+  $("modal-title").textContent = title;
+  $("modal-body").innerHTML = html;
+  $("modal-backdrop").hidden = false;
+}
+
+function closeModal() {
+  $("modal-backdrop").hidden = true;
+}
+
+async function openObjectInspector(oid) {
+  const obj = await api(`/api/repos/${encodeURIComponent(state.repo)}/objects/${encodeURIComponent(oid)}`);
+  let body = `<div class="muted" style="font-family:var(--font-mono);font-size:12px">type=${obj.type} &bull; size=${obj.size}B &bull; ${obj.oid}</div>`;
+  if (obj.type === "blob") {
+    body += `<pre style="margin:0;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;max-height:320px;overflow:auto">${esc(
+      obj.is_binary ? "(binary blob)" : obj.content
+    )}</pre>`;
+  } else if (obj.type === "tree") {
+    body += `<div class="panel" style="margin:0"><table class="data-table"><tbody>${obj.entries
+      .map(
+        (e) =>
+          `<tr><td><code>${esc(e.mode)}</code> ${esc(e.name)}</td><td class="num"><button class="oid-pill" data-next="${e.oid}">${e.oid.slice(0, 7)}</button></td></tr>`
+      )
+      .join("")}</tbody></table></div>`;
+  } else if (obj.type === "commit") {
+    const c = obj.commit;
+    body += `<pre style="margin:0;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px">tree    ${c.tree}
+parents ${c.parents.join(", ") || "(none)"}
+author  ${esc(c.author)}
+
+${esc(c.message)}</pre>`;
+  }
+
+  openModal(`Object X-Ray • ${oid.slice(0, 7)}`, body);
+  $("modal-body").querySelectorAll("[data-next]").forEach((btn) => {
+    btn.addEventListener("click", () => openObjectInspector(btn.dataset.next));
+  });
+}
+
+function openCommitModal(prefillPath = "", prefillContent = "") {
+  openModal(
+    `Commit to ${state.branch}`,
+    `
+    <div class="field"><label>File Path</label><input id="commit-file-path" value="${esc(prefillPath)}" placeholder="src/app.py" /></div>
+    <div class="field"><label>Content</label><textarea id="commit-file-content" rows="10">${esc(prefillContent)}</textarea></div>
+    <div class="field"><label>Commit Message</label><input id="commit-msg" placeholder="Update file" /></div>
+    <button class="btn btn-primary" id="submit-web-commit">Commit Changes</button>
+    `
+  );
+  $("submit-web-commit").addEventListener("click", async () => {
+    try {
+      const filePath = $("commit-file-path").value.trim();
+      await api(`/api/repos/${encodeURIComponent(state.repo)}/commit`, {
+        method: "POST",
+        body: JSON.stringify({
+          branch: state.branch,
+          path: filePath,
+          content: $("commit-file-content").value,
+          message: $("commit-msg").value,
+        }),
+      });
+      closeModal();
+      await loadRepoMeta(state.repo);
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/blob/${encodeURIComponent(state.branch)}/${filePath}`);
+      await handleRoute();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Events & Boot
+// ---------------------------------------------------------------------------
+
+window.addEventListener("hashchange", handleRoute);
+$("modal-close").addEventListener("click", closeModal);
+$("modal-backdrop").addEventListener("click", (e) => {
+  if (e.target === $("modal-backdrop")) closeModal();
+});
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab, true));
+});
+
+$("branch-select").addEventListener("change", (e) => {
+  const b = e.target.value;
+  if (state.tab === "commits") setHash(`#/repo/${encodeURIComponent(state.repo)}/commits/${encodeURIComponent(b)}`);
+  else setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(b)}`);
+});
+
+$("btn-back-commits").addEventListener("click", () => {
+  setHash(`#/repo/${encodeURIComponent(state.repo)}/commits/${encodeURIComponent(state.branch)}`);
+});
+
+$("btn-copy-blob").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(state.blobContent);
+  $("btn-copy-blob").textContent = "Copied";
+  setTimeout(() => { $("btn-copy-blob").textContent = "Copy"; }, 1200);
+});
+
+$("btn-new-repo").addEventListener("click", () => {
+  openModal(
+    "Initialize Repository",
+    `<div class="field"><label>Repository Name</label><input id="new-repo-name" placeholder="my-project" /></div>
+     <button class="btn btn-primary" id="submit-new-repo">Init Repository</button>`
+  );
+  $("submit-new-repo").addEventListener("click", async () => {
+    try {
+      const name = $("new-repo-name").value.trim();
+      await api("/api/repos", { method: "POST", body: JSON.stringify({ name }) });
+      closeModal();
+      setHash(`#/repo/${encodeURIComponent(name)}/tree/main`);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+});
+
+$("btn-new-branch").addEventListener("click", () => {
+  openModal(
+    "Create Branch",
+    `<div class="field"><label>Branch Name (from ${esc(state.branch)})</label><input id="new-branch-name" placeholder="feature/new-api" /></div>
+     <button class="btn btn-primary" id="submit-new-branch">Create Branch</button>`
+  );
+  $("submit-new-branch").addEventListener("click", async () => {
+    try {
+      const name = $("new-branch-name").value.trim();
+      await api(`/api/repos/${encodeURIComponent(state.repo)}/branches`, {
+        method: "POST",
+        body: JSON.stringify({ name, start_rev: state.branch }),
+      });
+      closeModal();
+      await loadRepoMeta(state.repo);
+      setHash(`#/repo/${encodeURIComponent(state.repo)}/tree/${encodeURIComponent(name)}`);
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+});
+
+$("btn-new-file").addEventListener("click", () => openCommitModal(state.path ? `${state.path}/` : "", ""));
+$("btn-first-commit").addEventListener("click", () => openCommitModal("README.md", `# ${state.repo}\n`));
+$("btn-edit-blob").addEventListener("click", () => openCommitModal(state.blobPath, state.blobContent));
+
+initHeroCanvas();
+renderArchitectureSvg();
+handleRoute();

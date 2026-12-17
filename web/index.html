@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniGit — Pure Python VCS &amp; Live Repo Browser</title>
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("minigit-theme"); } catch (e) {}
+      if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a href="#/" class="brand" id="home-btn">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <circle cx="6" cy="18" r="2.5"></circle>
+            <circle cx="18" cy="6" r="2.5"></circle>
+            <circle cx="6" cy="6" r="2.5"></circle>
+            <path d="M6 8.5v7M8.5 18c5.5 0 9.5-3.2 9.5-9.5"></path>
+          </svg>
+          <span>MiniGit</span>
+          <span class="badge-py">Python</span>
+        </a>
+        <span class="crumb-sep" id="repo-crumb-sep" hidden>/</span>
+        <a href="#/repos" class="repo-crumb" id="topbar-repo-name" hidden></a>
+      </div>
+
+      <nav class="topbar-nav">
+        <a href="#/" class="nav-link" data-nav="overview">Overview</a>
+        <a href="#/architecture" class="nav-link" data-nav="architecture">Architecture</a>
+        <a href="#/repos" class="nav-link" data-nav="repos">Repositories</a>
+        <button class="icon-btn" id="theme-toggle" title="Toggle light/dark theme" aria-label="Toggle theme">
+          <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+        </button>
+        <button class="btn btn-primary btn-sm" id="btn-new-repo">+ Init Repo</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ========================================================= -->
+    <!-- LANDING / OVERVIEW + ARCHITECTURE VIEW                    -->
+    <!-- ========================================================= -->
+    <section id="view-home">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">Content-Addressable VCS &bull; FastAPI + Pure Python</div>
+          <h1>Git internals,<br><span class="dim">visible from disk to browser.</span></h1>
+          <p class="hero-sub">
+            A zero-dependency version control engine in Python. Real SHA-1 object hashing, zlib compression,
+            binary trees, staging index, and unified diffs—paired with a live repository browser and object X-ray.
+          </p>
+          <div class="hero-cta">
+            <a href="#/repos" class="btn btn-primary">Explore Live Repos &rarr;</a>
+            <a href="#/architecture" class="btn btn-secondary">Trace Architecture</a>
+          </div>
+          <ul class="hero-facts">
+            <li>SHA-1 + zlib object store</li>
+            <li>Git-compatible binary trees</li>
+            <li>Color-coded unified diffs</li>
+            <li>Live .minigit X-Ray</li>
+          </ul>
+        </div>
+
+        <div class="stage-panel">
+          <div class="stage-bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="stage-title">minigit &bull; live commit DAG</span>
+          </div>
+          <canvas id="heroCanvas"></canvas>
+          <div class="stage-legend">
+            <span><i class="dot dot-file"></i>working tree</span>
+            <span><i class="dot dot-stage"></i>staged</span>
+            <span><i class="dot dot-main"></i>main</span>
+            <span><i class="dot dot-feat"></i>feature</span>
+          </div>
+          <div class="stage-term">
+            <span class="prompt">$</span>
+            <span id="heroTyped">minigit log --graph</span>
+            <span class="cursor"></span>
+            <div class="term-out" id="heroOut">* 8f3a1c2 (feature/docs) docs: add usage section</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-Module Core Strip -->
+      <div class="modules-strip">
+        <div class="mod-card mod-objects">
+          <div class="mod-tag">objects.py</div>
+          <h3>Blob, Tree &amp; Commit</h3>
+          <p>Hashes raw bytes with Git headers, compresses with zlib, and writes to <code>.minigit/objects/xx/yyyy</code>.</p>
+        </div>
+        <div class="mod-card mod-index">
+          <div class="mod-tag">index.py</div>
+          <h3>Staging Index</h3>
+          <p>Tracks relative paths, blob OIDs, file modes, and nanosecond mtimes in <code>.minigit/index</code>.</p>
+        </div>
+        <div class="mod-card mod-refs">
+          <div class="mod-tag">refs.py</div>
+          <h3>HEAD &amp; Branches</h3>
+          <p>Resolves symbolic refs (<code>refs/heads/main</code>), detached HEADs, and short SHA-1 prefixes.</p>
+        </div>
+        <div class="mod-card mod-diff">
+          <div class="mod-tag">diff.py</div>
+          <h3>Unified Diffs</h3>
+          <p>Compares parent and child trees, detects binary blobs, and emits hunk-based unified patches.</p>
+        </div>
+      </div>
+
+      <!-- Interactive Architecture Tracer -->
+      <section id="architecture" class="arch-section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">System Architecture</div>
+            <h2>Four layers, end to end.</h2>
+          </div>
+          <p class="muted">Pick any command or click a node to trace how it flows from CLI / HTTP down to <code>.minigit/</code> on disk.</p>
+        </div>
+
+        <div class="arch-panel">
+          <div class="arch-toolbar">
+            <span class="arch-label">Trace command:</span>
+            <div class="arch-picks" id="archPicks">
+              <button class="arch-btn" data-trace="init">init</button>
+              <button class="arch-btn" data-trace="add">add</button>
+              <button class="arch-btn" data-trace="commit">commit</button>
+              <button class="arch-btn" data-trace="status">status</button>
+              <button class="arch-btn" data-trace="log">log</button>
+              <button class="arch-btn" data-trace="branch">branch</button>
+              <button class="arch-btn" data-trace="checkout">checkout</button>
+              <button class="arch-btn" data-trace="webdiff">web diff</button>
+              <button class="arch-btn active" data-trace="all">Show all</button>
+            </div>
+          </div>
+
+          <div class="arch-svg-wrap">
+            <svg id="archSvg" viewBox="0 0 1100 470" role="img" aria-label="MiniGit 4-layer architecture"></svg>
+          </div>
+
+          <div class="arch-detail" id="archDetail">
+            <div>
+              <div class="arch-kicker" id="archKicker">OVERVIEW</div>
+              <h3 id="archTitle">Complete Python MiniGit Pipeline</h3>
+              <p class="muted" id="archLead">Select a command above or click any box in the diagram to inspect its exact call path and disk I/O.</p>
+              <ol class="arch-steps" id="archSteps"></ol>
+            </div>
+            <dl class="arch-facts" id="archFacts"></dl>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- REPOSITORIES LIST VIEW                                    -->
+    <!-- ========================================================= -->
+    <section id="view-repos" hidden>
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Workspace</div>
+          <h2>Repositories</h2>
+        </div>
+        <span class="muted" id="repos-count"></span>
+      </div>
+      <div class="panel">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Repository</th>
+              <th>Active Branch</th>
+              <th>Latest Commit</th>
+              <th class="num">Commits</th>
+            </tr>
+          </thead>
+          <tbody id="repos-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SINGLE REPOSITORY BROWSER                                 -->
+    <!-- ========================================================= -->
+    <section id="view-repo" hidden>
+      <div class="repo-header">
+        <nav class="repo-tabs">
+          <button class="tab active" data-tab="code">Code</button>
+          <button class="tab" data-tab="commits">Commits &amp; Diffs</button>
+        </nav>
+        <div class="repo-actions">
+          <label class="branch-select-wrap">
+            <span class="muted">Branch</span>
+            <select id="branch-select"></select>
+          </label>
+          <button class="btn btn-secondary btn-sm" id="btn-new-branch">+ Branch</button>
+          <button class="btn btn-primary btn-sm" id="btn-new-file">+ Commit File</button>
+        </div>
+      </div>
+
+      <!-- Code Tab -->
+      <div id="tab-code">
+        <div class="breadcrumbs" id="code-breadcrumbs"></div>
+
+        <div id="empty-repo-banner" class="panel empty-panel" hidden>
+          <h3>Empty repository (unborn <code>main</code>)</h3>
+          <p class="muted">Create an initial file and commit it to initialize the tree and object store.</p>
+          <button class="btn btn-primary" id="btn-first-commit">Create README.md</button>
+        </div>
+
+        <div id="tree-card" class="panel" hidden>
+          <div class="panel-head" id="latest-commit-bar"></div>
+          <table class="data-table">
+            <tbody id="tree-rows"></tbody>
+          </table>
+        </div>
+
+        <div id="blob-card" class="panel" hidden>
+          <div class="panel-head">
+            <div class="blob-meta">
+              <strong id="blob-path"></strong>
+              <span class="muted" id="blob-size"></span>
+              <button class="oid-pill" id="blob-oid-btn" title="Inspect raw blob object"></button>
+            </div>
+            <div class="blob-actions">
+              <button class="btn btn-secondary btn-sm" id="btn-copy-blob">Copy</button>
+              <button class="btn btn-primary btn-sm" id="btn-edit-blob">Edit &amp; Commit</button>
+            </div>
+          </div>
+          <div id="blob-content" class="code-wrap"></div>
+        </div>
+
+        <div id="readme-card" class="panel" hidden>
+          <div class="panel-head"><strong>README.md</strong></div>
+          <pre id="readme-content" class="readme-body"></pre>
+        </div>
+      </div>
+
+      <!-- Commits & Diffs Tab -->
+      <div id="tab-commits" hidden>
+        <div class="commits-bar">
+          <span>History on <strong id="commits-branch-label"></strong></span>
+          <button class="btn btn-secondary btn-sm" id="btn-back-commits" hidden>&larr; All Commits</button>
+        </div>
+        <div id="commits-list" class="panel"></div>
+        <div id="commit-detail" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="modal-title"></strong>
+        <button class="icon-btn" id="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+
+</html>

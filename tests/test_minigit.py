@@ -1,0 +1,97 @@
+"""Tests for Mini Git core engine and FastAPI web backend."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from minigit.repo import Repository
+import server.app as server_app
+
+
+def test_core_lifecycle(tmp_path: Path) -> None:
+    repo = Repository.init(tmp_path)
+    (tmp_path / "hello.txt").write_text("v1\n", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "a.py").write_text("x = 1\n", encoding="utf-8")
+
+    st = repo.status()
+    assert st.branch == "main"
+    assert st.untracked == ["hello.txt", "sub/a.py"]
+
+    repo.add(["hello.txt", "sub/a.py"])
+    st = repo.status()
+    assert st.staged == ["hello.txt", "sub/a.py"]
+
+    c1 = repo.commit("initial commit")
+    assert repo.status().staged == []
+
+    # Modify and commit on a new branch
+    repo.checkout("feature", create=True)
+    (tmp_path / "hello.txt").write_text("v2\n", encoding="utf-8")
+    assert repo.status().modified == ["hello.txt"]
+    repo.add(["hello.txt"])
+    c2 = repo.commit("update hello")
+
+    diffs = repo.commit_diff(c2)
+    assert len(diffs) == 1
+    assert diffs[0].path == "hello.txt"
+    assert diffs[0].status == "modified"
+    assert "-v1" in diffs[0].patch
+    assert "+v2" in diffs[0].patch
+
+    # Switch back to main and verify working tree restored
+    repo.checkout("main")
+    assert (tmp_path / "hello.txt").read_text(encoding="utf-8") == "v1\n"
+    assert len(repo.log("main")) == 1
+    assert repo.log("main")[0].oid == c1
+
+
+def test_web_api(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(server_app, "DEFAULT_REPOS_DIR", tmp_path)
+    server_app.seed_demo_repo()
+
+    client = TestClient(server_app.app)
+
+    # Homepage serves HTML
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "minigit" in res.text
+
+    # Demo repo is listed
+    repos = client.get("/api/repos").json()
+    assert len(repos) == 1
+    assert repos[0]["name"] == "hello-minigit"
+
+    # Tree & blob inspection
+    tree = client.get("/api/repos/hello-minigit/tree?rev=main").json()
+    names = [e["name"] for e in tree["entries"]]
+    assert "README.md" in names
+    assert "src" in names
+
+    blob = client.get("/api/repos/hello-minigit/blob?rev=main&path=src/main.py").json()
+    assert "greet" in blob["content"]
+
+    # Object inspector
+    obj = client.get(f"/api/repos/hello-minigit/objects/{blob['oid']}").json()
+    assert obj["type"] == "blob"
+
+    # Create a new repo and commit via API
+    assert client.post("/api/repos", json={"name": "web-test"}).status_code == 201
+    commit_res = client.post(
+        "/api/repos/web-test/commit",
+        json={
+            "branch": "main",
+            "path": "notes.txt",
+            "content": "hello from web\n",
+            "message": "add notes",
+        },
+    )
+    assert commit_res.status_code == 201
+    oid = commit_res.json()["oid"]
+
+    detail = client.get(f"/api/repos/web-test/commits/{oid}").json()
+    assert detail["commit"]["message"] == "add notes"
+    assert detail["diffs"][0]["status"] == "added"
