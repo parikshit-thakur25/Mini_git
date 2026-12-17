@@ -24,14 +24,11 @@
     <div class="topbar-inner">
       <div class="topbar-left">
         <a href="#/" class="brand" id="home-btn">
-          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-            <circle cx="6" cy="18" r="2.5"></circle>
-            <circle cx="18" cy="6" r="2.5"></circle>
-            <circle cx="6" cy="6" r="2.5"></circle>
-            <path d="M6 8.5v7M8.5 18c5.5 0 9.5-3.2 9.5-9.5"></path>
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
+            <path d="M8 15V9l4 4 4-4v6"></path>
           </svg>
           <span>MiniGit</span>
-          <span class="badge-py">Python</span>
         </a>
         <span class="crumb-sep" id="repo-crumb-sep" hidden>/</span>
         <a href="#/repos" class="repo-crumb" id="topbar-repo-name" hidden></a>
@@ -59,7 +56,6 @@
     <section id="view-home">
       <div class="hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow">Content-Addressable VCS &bull; FastAPI + Pure Python</div>
           <h1>Git internals,<br><span class="dim">visible from disk to browser.</span></h1>
           <p class="hero-sub">
             A zero-dependency version control engine in Python. Real SHA-1 object hashing, zlib compression,
