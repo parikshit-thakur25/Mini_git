@@ -174,20 +174,20 @@ function initHeroCanvas() {
 
 const ARCH_NODES = [
   // Layer 1: Entry
-  { id: "cli", layer: 0, x: 250, y: 28, w: 220, h: 52, title: "cli.py", sub: "argparse CLI", color: "#f43f5e" },
-  { id: "api", layer: 0, x: 630, y: 28, w: 220, h: 52, title: "server/app.py", sub: "FastAPI REST + UI", color: "#f43f5e" },
+  { id: "cli", layer: 0, x: 180, y: 20, w: 230, h: 62, title: "cli.py", sub: "argparse CLI", color: "#d94668" },
+  { id: "api", layer: 0, x: 530, y: 20, w: 230, h: 62, title: "server/app.py", sub: "FastAPI REST + UI", color: "#d94668" },
   // Layer 2: Core
-  { id: "repo", layer: 1, x: 400, y: 138, w: 300, h: 56, title: "Repository (repo.py)", sub: "orchestration & tree walks", color: "#f59e0b" },
+  { id: "repo", layer: 1, x: 310, y: 140, w: 320, h: 64, title: "Repository (repo.py)", sub: "orchestration & tree walks", color: "#c98a32" },
   // Layer 3: Engine modules
-  { id: "objects", layer: 2, x: 70, y: 258, w: 210, h: 56, title: "objects.py", sub: "SHA-1 + zlib + binary trees", color: "#f43f5e" },
-  { id: "index", layer: 2, x: 320, y: 258, w: 210, h: 56, title: "index.py", sub: "staging entries JSON", color: "#f59e0b" },
-  { id: "refs", layer: 2, x: 570, y: 258, w: 210, h: 56, title: "refs.py", sub: "HEAD & branch pointers", color: "#2dd4bf" },
-  { id: "diff", layer: 2, x: 820, y: 258, w: 210, h: 56, title: "diff.py", sub: "Myers / unified patch", color: "#2dd4bf" },
+  { id: "objects", layer: 2, x: 20, y: 266, w: 212, h: 64, title: "objects.py", sub: "SHA-1 + zlib + trees", color: "#d94668" },
+  { id: "index", layer: 2, x: 250, y: 266, w: 212, h: 64, title: "index.py", sub: "staging entries JSON", color: "#c98a32" },
+  { id: "refs", layer: 2, x: 480, y: 266, w: 212, h: 64, title: "refs.py", sub: "HEAD & branches", color: "#4ea89e" },
+  { id: "diff", layer: 2, x: 710, y: 266, w: 212, h: 64, title: "diff.py", sub: "unified patches", color: "#4ea89e" },
   // Layer 4: Disk
-  { id: "disk_obj", layer: 3, x: 70, y: 382, w: 210, h: 52, title: ".minigit/objects/", sub: "blobs, trees, commits", color: "#94a3b8" },
-  { id: "disk_idx", layer: 3, x: 320, y: 382, w: 210, h: 52, title: ".minigit/index", sub: "staged path -> oid", color: "#94a3b8" },
-  { id: "disk_refs", layer: 3, x: 570, y: 382, w: 210, h: 52, title: ".minigit/refs/heads/", sub: "branch -> commit oid", color: "#94a3b8" },
-  { id: "disk_head", layer: 3, x: 820, y: 382, w: 210, h: 52, title: ".minigit/HEAD", sub: "symbolic ref or oid", color: "#94a3b8" },
+  { id: "disk_obj", layer: 3, x: 20, y: 394, w: 212, h: 62, title: ".minigit/objects/", sub: "blobs, trees, commits", color: "#a1a1aa" },
+  { id: "disk_idx", layer: 3, x: 250, y: 394, w: 212, h: 62, title: ".minigit/index", sub: "staged path -> oid", color: "#a1a1aa" },
+  { id: "disk_refs", layer: 3, x: 480, y: 394, w: 212, h: 62, title: ".minigit/refs/heads/", sub: "branch -> commit oid", color: "#a1a1aa" },
+  { id: "disk_head", layer: 3, x: 710, y: 394, w: 212, h: 62, title: ".minigit/HEAD", sub: "symbolic ref or oid", color: "#a1a1aa" },
 ];
 
 const ARCH_EDGES = [
@@ -333,9 +333,9 @@ function renderArchitectureSvg() {
   for (const n of ARCH_NODES) {
     html += `
       <g class="arch-node" data-node="${n.id}">
-        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="var(--surface)" stroke="${n.color}" stroke-width="2.4" />
-        <text x="${n.x + 14}" y="${n.y + 22}" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600">${n.title}</text>
-        <text x="${n.x + 14}" y="${n.y + 39}" fill="var(--muted)" font-family="Space Grotesk, sans-serif" font-size="11.5">${n.sub}</text>
+        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" fill="var(--surface)" stroke="${n.color}" stroke-width="2.6" />
+        <text x="${n.x + 14}" y="${n.y + 26}" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="15" font-weight="600">${n.title}</text>
+        <text x="${n.x + 14}" y="${n.y + 46}" fill="var(--muted)" font-family="Space Grotesk, sans-serif" font-size="13">${n.sub}</text>
       </g>`;
   }
 

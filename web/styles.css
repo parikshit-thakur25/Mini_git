@@ -619,7 +619,7 @@ h3 {
 
 .arch-panel {
   background: var(--surface);
-  border: 1.5px solid var(--line-strong);
+  border: 2px solid var(--line-strong);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -1518,9 +1518,17 @@ h3 {
   gap: 18px;
   align-items: start;
 }
-@media (max-width: 960px) { .arch-split { grid-template-columns: 1fr; } }
 
-.arch-stack-panel { margin-bottom: 0; }
+@media (max-width: 960px) {
+  .arch-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.arch-stack-panel {
+  margin-bottom: 0;
+}
+
 .arch-stack-body {
   padding: 14px;
   background: var(--bg);
@@ -1533,9 +1541,17 @@ h3 {
   gap: 18px;
   align-items: start;
 }
-@media (max-width: 960px) { .arch-split { grid-template-columns: 1fr; } }
 
-.arch-stack-panel { margin-bottom: 0; }
+@media (max-width: 960px) {
+  .arch-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.arch-stack-panel {
+  margin-bottom: 0;
+}
+
 .arch-stack-body {
   padding: 14px;
   background: var(--bg);
