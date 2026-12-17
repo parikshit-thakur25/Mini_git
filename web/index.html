@@ -37,6 +37,7 @@
       <nav class="topbar-nav">
         <a href="#/" class="nav-link" data-nav="overview">Overview</a>
         <a href="#/architecture" class="nav-link" data-nav="architecture">Architecture</a>
+        <a href="#/sandbox" class="nav-link" data-nav="sandbox">Sandbox</a>
         <a href="#/repos" class="nav-link" data-nav="repos">Repositories</a>
         <button class="icon-btn" id="theme-toggle" title="Toggle light/dark theme" aria-label="Toggle theme">
           <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -156,6 +157,51 @@
               <ol class="arch-steps" id="archSteps"></ol>
             </div>
             <dl class="arch-facts" id="archFacts"></dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Split-Pane CLI Sandbox -->
+      <section id="sandbox" class="arch-section" style="margin-top:48px">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Live Sandbox</div>
+            <h2>Run MiniGit in your browser.</h2>
+          </div>
+          <p class="muted">Every command hits the real Python engine on <code>hello-minigit</code> and updates <code>.minigit/</code> live on the right.</p>
+        </div>
+
+        <div class="sandbox-grid">
+          <div class="sandbox-term">
+            <div class="sandbox-chips">
+              <button class="chip-btn" data-cmd="minigit status">status</button>
+              <button class="chip-btn" data-cmd='minigit touch notes.md "hello minigit"'>touch notes.md</button>
+              <button class="chip-btn" data-cmd="minigit add notes.md">add notes.md</button>
+              <button class="chip-btn" data-cmd='minigit commit -m "add notes"'>commit</button>
+              <button class="chip-btn" data-cmd="minigit log --oneline">log</button>
+              <button class="chip-btn" data-cmd="minigit branch">branch</button>
+              <button class="chip-btn" id="sandbox-clear">clear</button>
+            </div>
+            <div class="sandbox-log" id="sandboxLog">
+              <div class="log-entry">
+                <div class="log-out">Connected to <strong>hello-minigit</strong>. Type a command or click a chip above.</div>
+              </div>
+            </div>
+            <form class="sandbox-input-row" id="sandboxForm">
+              <span style="color:var(--accent);font-family:var(--font-mono);font-weight:700">$</span>
+              <input id="sandboxInput" placeholder="minigit status" autocomplete="off" spellcheck="false" />
+              <button class="btn btn-primary btn-sm" type="submit">Run</button>
+            </form>
+          </div>
+
+          <div class="sandbox-viz">
+            <div class="viz-tabs" id="vizTabs">
+              <button class="viz-tab active" data-viz="commits">Commits</button>
+              <button class="viz-tab" data-viz="index">Index</button>
+              <button class="viz-tab" data-viz="objects">Objects</button>
+              <button class="viz-tab" data-viz="refs">Refs / HEAD</button>
+            </div>
+            <div class="viz-body" id="vizBody"></div>
           </div>
         </div>
       </section>

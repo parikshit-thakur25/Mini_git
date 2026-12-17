@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 from dataclasses import asdict
 from pathlib import Path
 
@@ -12,8 +13,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from minigit.diff import is_binary_bytes
+from minigit.index import read_index
 from minigit.objects import parse_commit, parse_tree, read_object
-from minigit.refs import current_branch, resolve_head
+from minigit.refs import current_branch, read_head, resolve_head
 from minigit.repo import Repository
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +39,10 @@ class WebCommitRequest(BaseModel):
     content: str
     message: str
     author: str = "Developer <dev@minigit.local>"
+
+
+class CliRequest(BaseModel):
+    command: str
 
 
 def get_repos_root() -> Path:
@@ -274,6 +280,160 @@ def create_web_commit(name: str, body: WebCommitRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {"oid": oid, "branch": body.branch, "path": rel_path}
+
+
+def _repo_internals(repo: Repository) -> dict:
+    is_sym, head_target = read_head(repo.git_dir)
+    index = read_index(repo.git_dir)
+    commits = repo.log("HEAD", limit=30)
+
+    objects = []
+    obj_root = repo.git_dir / "objects"
+    if obj_root.is_dir():
+        for sub in sorted(obj_root.iterdir()):
+            if sub.is_dir() and len(sub.name) == 2:
+                for item in sorted(sub.iterdir()):
+                    oid = sub.name + item.name
+                    try:
+                        obj_type, data = read_object(repo.git_dir, oid)
+                        objects.append({"oid": oid, "type": obj_type, "size": len(data)})
+                    except Exception:
+                        pass
+
+    return {
+        "head": f"ref: {head_target}" if is_sym else head_target,
+        "active_branch": current_branch(repo.git_dir),
+        "branches": repo.branches(),
+        "index": [
+            {"path": p, "oid": e.oid, "mode": e.mode, "size": e.size}
+            for p, e in sorted(index.items())
+        ],
+        "commits": [asdict(c) for c in commits],
+        "objects": objects,
+    }
+
+
+@app.get("/api/repos/{name}/internals")
+def get_internals(name: str) -> dict:
+    return _repo_internals(_safe_repo(name))
+
+
+@app.post("/api/repos/{name}/cli")
+def run_sandbox_cli(name: str, body: CliRequest) -> dict:
+    """Safely execute a MiniGit CLI command inside the repository."""
+    repo = _safe_repo(name)
+    raw = body.command.strip()
+    if not raw:
+        return {"ok": True, "output": "", "internals": _repo_internals(repo)}
+
+    try:
+        tokens = shlex.split(raw)
+    except ValueError as exc:
+        return {"ok": False, "output": f"parse error: {exc}", "internals": _repo_internals(repo)}
+
+    if tokens[0] == "minigit":
+        tokens = tokens[1:]
+    if not tokens:
+        return {"ok": True, "output": "", "internals": _repo_internals(repo)}
+
+    cmd, *args = tokens
+    try:
+        if cmd == "help":
+            out = (
+                "Supported sandbox commands:\n"
+                "  status\n"
+                "  touch <file> [content]\n"
+                "  add <file...>\n"
+                "  commit -m \"<message>\"\n"
+                "  log [--oneline]\n"
+                "  branch [name]\n"
+                "  checkout [-b] <target>\n"
+                "  cat-file -p <oid>"
+            )
+        elif cmd == "status":
+            st = repo.status()
+            lines = [f"On branch {st.branch or '(detached HEAD)'}"]
+            if st.staged:
+                lines.append("Changes to be committed:")
+                lines.extend(f"  staged:    {p}" for p in st.staged)
+            if st.modified:
+                lines.append("Changes not staged:")
+                lines.extend(f"  modified:  {p}" for p in st.modified)
+            if st.untracked:
+                lines.append("Untracked files:")
+                lines.extend(f"  untracked: {p}" for p in st.untracked)
+            if not (st.staged or st.modified or st.untracked):
+                lines.append("nothing to commit, working tree clean")
+            out = "\n".join(lines)
+        elif cmd == "touch":
+            if not args:
+                raise ValueError("usage: touch <file> [content]")
+            rel = args[0].lstrip("/")
+            if ".." in Path(rel).parts:
+                raise ValueError("invalid path")
+            dest = repo.worktree / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            text = " ".join(args[1:]) + "\n" if len(args) > 1 else f"# created {rel}\n"
+            dest.write_text(text, encoding="utf-8")
+            out = f"wrote {rel} ({len(text)} B)"
+        elif cmd == "add":
+            if not args:
+                raise ValueError("usage: add <path...>")
+            staged = repo.add(args)
+            out = "\n".join(f"staged: {p}" for p in staged) or "nothing staged"
+        elif cmd == "commit":
+            if "-m" not in args:
+                raise ValueError("usage: commit -m \"<message>\"")
+            idx = args.index("-m")
+            if idx + 1 >= len(args):
+                raise ValueError("commit message required after -m")
+            msg = args[idx + 1]
+            oid = repo.commit(msg)
+            out = f"[{oid[:7]}] {msg}"
+        elif cmd == "log":
+            commits = repo.log("HEAD", limit=15)
+            if "--oneline" in args:
+                out = "\n".join(f"{c.oid[:7]} {c.message}" for c in commits) or "No commits yet."
+            else:
+                out = "\n\n".join(
+                    f"commit {c.oid}\nAuthor: {c.author}\n\n    {c.message}" for c in commits
+                ) or "No commits yet."
+        elif cmd == "branch":
+            if args:
+                oid = repo.create_branch(args[0])
+                out = f"Created branch {args[0]} at {oid[:7]}"
+            else:
+                cur = repo.status().branch
+                out = "\n".join(
+                    f"{'* ' if b == cur else '  '}{b}" for b in repo.branches()
+                )
+        elif cmd == "checkout":
+            create = "-b" in args
+            targets = [a for a in args if a != "-b"]
+            if not targets:
+                raise ValueError("usage: checkout [-b] <target>")
+            oid = repo.checkout(targets[0], create=create)
+            out = f"Switched to '{targets[0]}' ({oid[:7]})"
+        elif cmd == "cat-file":
+            targets = [a for a in args if a not in ("-p", "-t")]
+            if not targets:
+                raise ValueError("usage: cat-file -p <oid>")
+            obj_type, data = repo.cat_file(targets[0])
+            if "-t" in args:
+                out = obj_type
+            elif obj_type == "tree":
+                out = "\n".join(f"{e.mode} {e.name} {e.oid[:7]}" for e in parse_tree(data))
+            else:
+                out = data.decode("utf-8", errors="replace")
+        else:
+            return {
+                "ok": False,
+                "output": f"unknown command '{cmd}'. Run 'help' for available commands.",
+                "internals": _repo_internals(repo),
+            }
+        return {"ok": True, "output": out, "internals": _repo_internals(repo)}
+    except Exception as exc:
+        return {"ok": False, "output": f"error: {exc}", "internals": _repo_internals(repo)}
 
 
 if WEB_DIR.is_dir():

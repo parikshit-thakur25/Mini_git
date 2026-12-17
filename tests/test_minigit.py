@@ -95,3 +95,15 @@ def test_web_api(tmp_path: Path, monkeypatch) -> None:
     detail = client.get(f"/api/repos/web-test/commits/{oid}").json()
     assert detail["commit"]["message"] == "add notes"
     assert detail["diffs"][0]["status"] == "added"
+
+    # Sandbox CLI + internals endpoint
+    internals = client.get("/api/repos/hello-minigit/internals").json()
+    assert internals["active_branch"] == "main"
+    assert len(internals["commits"]) >= 2
+
+    cli_res = client.post(
+        "/api/repos/hello-minigit/cli",
+        json={"command": "minigit status"},
+    ).json()
+    assert cli_res["ok"] is True
+    assert "On branch main" in cli_res["output"]

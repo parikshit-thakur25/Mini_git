@@ -106,7 +106,7 @@ function initHeroCanvas() {
 
     // Edges
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#ff6b2b";
+    ctx.strokeStyle = "#f43f5e";
     ctx.beginPath();
     ctx.moveTo(w * 0.16, yMain);
     ctx.lineTo(w * 0.44, yMain);
@@ -116,7 +116,7 @@ function initHeroCanvas() {
     ctx.stroke();
 
     if (step >= 2) {
-      ctx.strokeStyle = "#ff2e93";
+      ctx.strokeStyle = "#2dd4bf";
       ctx.beginPath();
       ctx.moveTo(w * 0.44, yMain);
       ctx.bezierCurveTo(w * 0.55, yMain, w * 0.55, yFeat, w * 0.68, yFeat);
@@ -140,11 +140,11 @@ function initHeroCanvas() {
       ctx.fillText(label, x - 22, y + 22);
     }
 
-    node(w * 0.16, yMain, "#94a3b8", "worktree", step === 0);
-    node(w * 0.44, yMain, step === 0 ? "#f59e0b" : "#ff6b2b", "a1c4e09", step <= 1);
-    if (step >= 1) node(w * 0.68, yMain, "#ff6b2b", "5dab772 (main)", step === 1);
-    if (step >= 2) node(w * 0.68, yFeat, "#ff2e93", "HEAD -> feat", step === 2);
-    if (step >= 3) node(w * 0.86, yFeat, "#ff2e93", "8f3a1c2", step === 3);
+    node(w * 0.16, yMain, "#a1a1aa", "worktree", step === 0);
+    node(w * 0.44, yMain, step === 0 ? "#f59e0b" : "#f43f5e", "a1c4e09", step <= 1);
+    if (step >= 1) node(w * 0.68, yMain, "#f43f5e", "5dab772 (main)", step === 1);
+    if (step >= 2) node(w * 0.68, yFeat, "#2dd4bf", "HEAD -> feat", step === 2);
+    if (step >= 3) node(w * 0.86, yFeat, "#2dd4bf", "8f3a1c2", step === 3);
 
     tick++;
     if (tick % 160 === 0) {
@@ -163,15 +163,15 @@ function initHeroCanvas() {
 
 const ARCH_NODES = [
   // Layer 1: Entry
-  { id: "cli", layer: 0, x: 250, y: 28, w: 220, h: 52, title: "cli.py", sub: "argparse CLI", color: "#ff6b2b" },
-  { id: "api", layer: 0, x: 630, y: 28, w: 220, h: 52, title: "server/app.py", sub: "FastAPI REST + UI", color: "#ff6b2b" },
+  { id: "cli", layer: 0, x: 250, y: 28, w: 220, h: 52, title: "cli.py", sub: "argparse CLI", color: "#f43f5e" },
+  { id: "api", layer: 0, x: 630, y: 28, w: 220, h: 52, title: "server/app.py", sub: "FastAPI REST + UI", color: "#f43f5e" },
   // Layer 2: Core
   { id: "repo", layer: 1, x: 400, y: 138, w: 300, h: 56, title: "Repository (repo.py)", sub: "orchestration & tree walks", color: "#f59e0b" },
   // Layer 3: Engine modules
-  { id: "objects", layer: 2, x: 70, y: 258, w: 210, h: 56, title: "objects.py", sub: "SHA-1 + zlib + binary trees", color: "#ff6b2b" },
+  { id: "objects", layer: 2, x: 70, y: 258, w: 210, h: 56, title: "objects.py", sub: "SHA-1 + zlib + binary trees", color: "#f43f5e" },
   { id: "index", layer: 2, x: 320, y: 258, w: 210, h: 56, title: "index.py", sub: "staging entries JSON", color: "#f59e0b" },
-  { id: "refs", layer: 2, x: 570, y: 258, w: 210, h: 56, title: "refs.py", sub: "HEAD & branch pointers", color: "#10b981" },
-  { id: "diff", layer: 2, x: 820, y: 258, w: 210, h: 56, title: "diff.py", sub: "Myers / unified patch", color: "#ff2e93" },
+  { id: "refs", layer: 2, x: 570, y: 258, w: 210, h: 56, title: "refs.py", sub: "HEAD & branch pointers", color: "#2dd4bf" },
+  { id: "diff", layer: 2, x: 820, y: 258, w: 210, h: 56, title: "diff.py", sub: "Myers / unified patch", color: "#2dd4bf" },
   // Layer 4: Disk
   { id: "disk_obj", layer: 3, x: 70, y: 382, w: 210, h: 52, title: ".minigit/objects/", sub: "blobs, trees, commits", color: "#94a3b8" },
   { id: "disk_idx", layer: 3, x: 320, y: 382, w: 210, h: 52, title: ".minigit/index", sub: "staged path -> oid", color: "#94a3b8" },
@@ -378,17 +378,19 @@ async function handleRoute() {
 
   document.querySelectorAll(".nav-link").forEach((a) => a.classList.remove("active"));
 
-  if (!raw || raw === "architecture") {
+  if (!raw || raw === "architecture" || raw === "sandbox") {
     $("view-home").hidden = false;
     $("view-repos").hidden = true;
     $("view-repo").hidden = true;
     $("repo-crumb-sep").hidden = true;
     $("topbar-repo-name").hidden = true;
 
-    const navKey = raw === "architecture" ? "architecture" : "overview";
+    const navKey = raw || "overview";
     document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
     if (raw === "architecture") {
       $("architecture").scrollIntoView({ behavior: "smooth" });
+    } else if (raw === "sandbox") {
+      $("sandbox").scrollIntoView({ behavior: "smooth" });
     }
     return;
   }
@@ -892,3 +894,112 @@ $("btn-edit-blob").addEventListener("click", () => openCommitModal(state.blobPat
 initHeroCanvas();
 renderArchitectureSvg();
 handleRoute();
+
+// ---------------------------------------------------------------------------
+// Split-Pane Interactive CLI Sandbox
+// ---------------------------------------------------------------------------
+
+let sandboxVizTab = "commits";
+let sandboxInternals = null;
+
+function renderSandboxViz() {
+  const body = $("vizBody");
+  if (!body || !sandboxInternals) return;
+
+  if (sandboxVizTab === "commits") {
+    const commits = sandboxInternals.commits || [];
+    body.innerHTML = commits.length
+      ? commits
+          .map(
+            (c) =>
+              `<div class="viz-item"><span><strong style="color:var(--accent)">${c.oid.slice(0, 7)}</strong> ${esc(c.message)}</span><span class="muted">tree ${c.tree.slice(0, 7)}</span></div>`
+          )
+          .join("")
+      : `<div class="muted">No commits yet.</div>`;
+  } else if (sandboxVizTab === "index") {
+    const idx = sandboxInternals.index || [];
+    body.innerHTML = idx.length
+      ? idx
+          .map(
+            (e) =>
+              `<div class="viz-item"><span>${esc(e.path)}</span><span class="muted">${e.oid.slice(0, 7)} &bull; ${e.size}B</span></div>`
+          )
+          .join("")
+      : `<div class="muted">Index is empty.</div>`;
+  } else if (sandboxVizTab === "objects") {
+    const objs = sandboxInternals.objects || [];
+    body.innerHTML = objs.length
+      ? objs
+          .map(
+            (o) =>
+              `<div class="viz-item"><span><code>${o.oid.slice(0, 12)}…</code></span><span style="color:var(--pink)">${o.type} (${o.size}B)</span></div>`
+          )
+          .join("")
+      : `<div class="muted">No objects stored.</div>`;
+  } else if (sandboxVizTab === "refs") {
+    const branches = Object.entries(sandboxInternals.branches || {});
+    body.innerHTML = `
+      <div class="viz-item"><span><strong>HEAD</strong></span><span style="color:var(--accent)">${esc(sandboxInternals.head)}</span></div>
+      ${branches
+        .map(
+          ([b, oid]) =>
+            `<div class="viz-item"><span>refs/heads/<strong>${esc(b)}</strong></span><span class="muted">${oid.slice(0, 7)}</span></div>`
+        )
+        .join("")}
+    `;
+  }
+}
+
+async function initSandbox() {
+  if (!$("sandboxForm")) return;
+  try {
+    sandboxInternals = await api("/api/repos/hello-minigit/internals");
+    renderSandboxViz();
+  } catch (e) {
+    // ignore if repo not ready
+  }
+
+  $("vizTabs").querySelectorAll(".viz-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sandboxVizTab = btn.dataset.viz;
+      $("vizTabs").querySelectorAll(".viz-tab").forEach((b) => b.classList.toggle("active", b === btn));
+      renderSandboxViz();
+    });
+  });
+
+  async function execCmd(cmd) {
+    const log = $("sandboxLog");
+    const res = await api("/api/repos/hello-minigit/cli", {
+      method: "POST",
+      body: JSON.stringify({ command: cmd }),
+    });
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+    entry.innerHTML = `<div class="log-cmd">${esc(cmd)}</div><div class="log-out ${res.ok ? "" : "err"}">${esc(res.output)}</div>`;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+    if (res.internals) {
+      sandboxInternals = res.internals;
+      renderSandboxViz();
+    }
+  }
+
+  $("sandboxForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("sandboxInput");
+    const cmd = input.value.trim();
+    if (!cmd) return;
+    input.value = "";
+    await execCmd(cmd);
+  });
+
+  document.querySelectorAll(".chip-btn[data-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => execCmd(btn.dataset.cmd));
+  });
+
+  $("sandbox-clear").addEventListener("click", () => {
+    $("sandboxLog").innerHTML = "";
+  });
+}
+
+initSandbox();
