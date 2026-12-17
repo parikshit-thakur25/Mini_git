@@ -1003,3 +1003,35 @@ async function initSandbox() {
 }
 
 initSandbox();
+
+const ghImportBtn = $("btn-import-gh");
+if (ghImportBtn) {
+  ghImportBtn.addEventListener("click", () => {
+    openModal(
+      "Import Public GitHub Repo",
+      `<div class="field">
+         <label>GitHub Repository (owner/repo or URL)</label>
+         <input id="gh-repo-input" placeholder="parikshit-thakur25/Mini_git" />
+       </div>
+       <button class="btn btn-primary" id="submit-gh-import">Import into MiniGit</button>`
+    );
+    $("submit-gh-import").addEventListener("click", async () => {
+      const btn = $("submit-gh-import");
+      btn.disabled = true;
+      btn.textContent = "Importing...";
+      try {
+        const repo = $("gh-repo-input").value.trim();
+        const res = await api("/api/repos/import-github", {
+          method: "POST",
+          body: JSON.stringify({ repo }),
+        });
+        closeModal();
+        setHash(`#/repo/${encodeURIComponent(res.name)}/tree/main`);
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+        btn.textContent = "Import into MiniGit";
+      }
+    });
+  });
+}

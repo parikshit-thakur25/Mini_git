@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shlex
+import urllib.error
+import urllib.request
 import zipfile
 from dataclasses import asdict
 from pathlib import Path
@@ -28,6 +31,10 @@ DEFAULT_REPOS_DIR = Path(os.environ.get("MINIGIT_REPOS_DIR", _FALLBACK_REPOS))
 
 class CreateRepoRequest(BaseModel):
     name: str
+
+
+class ImportGithubRequest(BaseModel):
+    repo: str  # e.g. "owner/name" or "https://github.com/owner/name"
 
 
 class CreateBranchRequest(BaseModel):
@@ -152,6 +159,57 @@ def create_repo(body: CreateRepoRequest) -> dict:
     target.mkdir(parents=True, exist_ok=True)
     Repository.init(target)
     return {"name": name, "branch": "main"}
+
+
+@app.post("/api/repos/import-github", status_code=201)
+def import_github_repo(body: ImportGithubRequest) -> dict:
+    """Fetch a public GitHub repo archive and initialize it as a MiniGit repository."""
+    raw = body.repo.strip().rstrip("/").removesuffix(".git")
+    match = re.search(r"(?:github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$", raw)
+    if not match:
+        raise HTTPException(status_code=400, detail="Enter 'owner/repo' or a GitHub URL")
+
+    owner, repo_name = match.group(1), match.group(2)
+    target = ensure_seeded() / repo_name
+    if (target / ".minigit").is_dir():
+        raise HTTPException(status_code=409, detail=f"Repository '{repo_name}' already exists")
+
+    zip_url = f"https://api.github.com/repos/{owner}/{repo_name}/zipball"
+    req = urllib.request.Request(
+        zip_url,
+        headers={"User-Agent": "MiniGit-Web/1.0", "Accept": "application/vnd.github+json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            archive_bytes = resp.read()
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=exc.code, detail=f"GitHub error: {exc.reason}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch GitHub repo: {exc}") from exc
+
+    target.mkdir(parents=True, exist_ok=True)
+    repo = Repository.init(target)
+
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+        for member in zf.infolist():
+            if member.is_dir():
+                continue
+            parts = Path(member.filename).parts
+            if len(parts) <= 1:
+                continue
+            rel = Path(*parts[1:])
+            if any(p in (".git", ".minigit", "..") for p in rel.parts):
+                continue
+            dest = target / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(member.filename))
+
+    repo.add(["."])
+    oid = repo.commit(
+        f"Import {owner}/{repo_name} from GitHub",
+        author=f"{owner} <{owner}@users.noreply.github.com>",
+    )
+    return {"name": repo_name, "branch": "main", "oid": oid}
 
 
 @app.get("/api/repos/{name}/summary")

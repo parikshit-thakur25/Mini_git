@@ -111,3 +111,6 @@ def test_web_api(tmp_path: Path, monkeypatch) -> None:
     # Download bundles for macOS & Windows
     assert client.get("/api/download/macos").status_code == 200
     assert client.get("/api/download/windows").status_code == 200
+
+    # GitHub import validation
+    assert client.post("/api/repos/import-github", json={"repo": "bad"}).status_code == 400
