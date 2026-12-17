@@ -1516,7 +1516,22 @@ h3 {
 /* Architecture Split Compartments */
 .arch-split {
   display: grid;
-  grid-template-columns: 0.65fr 1.35fr;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 960px) { .arch-split { grid-template-columns: 1fr; } }
+
+.arch-stack-panel { margin-bottom: 0; }
+.arch-stack-body {
+  padding: 14px;
+  background: var(--bg);
+}
+
+/* Architecture Split Compartments */
+.arch-split {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
   gap: 18px;
   align-items: start;
 }
