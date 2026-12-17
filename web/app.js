@@ -1228,10 +1228,13 @@ const CMDK_ACTIONS = [
   { label: "Open GitHub Repository", hint: "github.com", run: () => window.open("https://github.com/parikshit-thakur25/Mini_git", "_blank") },
 ];
 
+const isMacOS = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+const SHORTCUT_LABEL = isMacOS ? "⌘K" : "Ctrl+K";
+
 function openCmdK() {
   let selectedIdx = 0;
   openModal(
-    "Quick Shortcuts (⌘K)",
+    `Quick Shortcuts (${SHORTCUT_LABEL})`,
     `<input id="cmdkInput" class="cmdk-input" placeholder="Type a command or jump to..." autocomplete="off" />
      <div id="cmdkList" class="cmdk-list"></div>`
   );
@@ -1295,7 +1298,13 @@ function openCmdK() {
   input.focus();
 }
 
-$("cmdk-trigger")?.addEventListener("click", openCmdK);
+const cmdkBtn = $("cmdk-trigger");
+if (cmdkBtn) {
+  const kbd = cmdkBtn.querySelector("kbd");
+  if (kbd) kbd.textContent = SHORTCUT_LABEL;
+  cmdkBtn.title = `Command Palette (${SHORTCUT_LABEL})`;
+  cmdkBtn.addEventListener("click", openCmdK);
+}
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
