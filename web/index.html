@@ -84,49 +84,58 @@
         <div class="stage-panel">
           <div class="stage-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="stage-title">minigit &bull; pipeline</span>
+            <span class="stage-title">minigit &bull; merkle graph</span>
           </div>
-          <svg id="heroDiagram" viewBox="0 0 440 310" role="img" aria-label="MiniGit vertical layered flow">
+          <svg id="heroDiagram" viewBox="0 0 460 300" role="img" aria-label="MiniGit Merkle DAG">
             <defs>
-              <marker id="arrowHead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-                <path d="M0,1 L7,4 L0,7 Z" fill="var(--muted)" />
+              <marker id="dagArrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--line-strong)" />
               </marker>
-              <marker id="arrowActive" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-                <path d="M0,1 L7,4 L0,7 Z" fill="var(--accent)" />
+              <marker id="dagArrowActive" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--accent)" />
               </marker>
             </defs>
 
-            <!-- Connectors -->
-            <line class="hd-edge" data-step="0" x1="220" y1="68" x2="220" y2="90" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
-            <line class="hd-edge" data-step="1" x1="220" y1="142" x2="220" y2="164" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
-            <line class="hd-edge" data-step="2" x1="220" y1="216" x2="220" y2="238" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
+            <!-- Branch & Merkle Edges -->
+            <path class="hd-edge" data-step="0" d="M 110 218 C 110 175, 165 175, 165 142" fill="none" stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="0" d="M 220 218 C 220 175, 165 175, 165 142" fill="none" stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="1" d="M 165 104 L 165 68" fill="none" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="2" d="M 222 48 C 275 48, 275 94, 322 94" fill="none" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="3" d="M 358 118 L 358 176" fill="none" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#dagArrow)" />
 
-            <!-- Layer 1: Working Tree -->
+            <!-- Blobs (Step 0) -->
             <g class="hd-node" data-step="0">
-              <polygon points="220,16 320,42 220,68 120,42" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
-              <text x="220" y="40" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Working Tree</text>
-              <text x="220" y="53" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">files on disk</text>
+              <rect x="55" y="218" width="110" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5" />
+              <text x="110" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">blob main.py</text>
+              <text x="110" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9">sha1: 9f2a10c</text>
+
+              <rect x="178" y="218" width="112" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5" />
+              <text x="234" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">blob README</text>
+              <text x="234" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9">sha1: ce01362</text>
             </g>
 
-            <!-- Layer 2: Staging Index -->
+            <!-- Root Tree (Step 1) -->
             <g class="hd-node" data-step="1">
-              <polygon points="220,90 320,116 220,142 120,116" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
-              <text x="220" y="114" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Staging Index</text>
-              <text x="220" y="127" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">.minigit/index</text>
+              <rect x="105" y="104" width="120" height="38" rx="7" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5" />
+              <text x="165" y="121" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">tree 4b825dc</text>
+              <text x="165" y="134" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9">2 entries (100644)</text>
             </g>
 
-            <!-- Layer 3: Object Store -->
+            <!-- Main Commit (Step 2) -->
             <g class="hd-node" data-step="2">
-              <polygon points="220,164 320,190 220,216 120,190" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
-              <text x="220" y="188" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Object Store</text>
-              <text x="220" y="201" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">SHA-1 + zlib</text>
+              <rect x="108" y="28" width="114" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="165" y="46" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">commit a1c4e09</text>
+              <text x="165" y="60" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9">HEAD &rarr; main</text>
             </g>
 
-            <!-- Layer 4: Branch & HEAD -->
+            <!-- Feature Branch + Commit (Step 3) -->
             <g class="hd-node" data-step="3">
-              <polygon points="220,238 320,264 220,290 120,264" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
-              <text x="220" y="262" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">HEAD &amp; Refs</text>
-              <text x="220" y="275" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">refs/heads/main</text>
+              <rect x="300" y="76" width="116" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="358" y="94" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">commit 8f3a1c2</text>
+              <text x="358" y="108" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9">branch: feature</text>
+
+              <rect x="308" y="180" width="100" height="32" rx="6" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5" />
+              <text x="358" y="200" text-anchor="middle" fill="var(--pink)" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">tree 7c19e4a</text>
             </g>
           </svg>
           <div class="stage-term">

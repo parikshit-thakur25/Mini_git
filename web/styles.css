@@ -420,11 +420,11 @@ h3 {
   background: var(--bg);
 }
 
-.hd-node polygon {
+.hd-node rect {
   transition: stroke 0.25s, fill 0.25s;
 }
 
-.hd-node.active polygon {
+.hd-node.active rect {
   stroke: var(--accent);
   fill: var(--accent-soft);
 }

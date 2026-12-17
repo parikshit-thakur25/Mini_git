@@ -75,9 +75,9 @@ function initHeroCanvas() {
       n.classList.toggle("active", Number(n.dataset.step) === step);
     });
     svg.querySelectorAll(".hd-edge").forEach((e) => {
-      const active = Number(e.dataset.step) < step;
+      const active = Number(e.dataset.step) <= step;
       e.classList.toggle("active", active);
-      e.setAttribute("marker-end", active ? "url(#arrowActive)" : "url(#arrowHead)");
+      e.setAttribute("marker-end", active ? "url(#dagArrowActive)" : "url(#dagArrow)");
     });
     $("heroTyped").textContent = frames[step].cmd;
     $("heroOut").textContent = frames[step].out;
@@ -1108,14 +1108,14 @@ function openCmdK() {
     if (selectedIdx >= items.length) selectedIdx = Math.max(0, items.length - 1);
     listEl.innerHTML = items.length
       ? items
-          .map(
-            (a, i) =>
-              `<button type="button" class="cmdk-item ${i === selectedIdx ? "selected" : ""}" data-idx="${i}">
+        .map(
+          (a, i) =>
+            `<button type="button" class="cmdk-item ${i === selectedIdx ? "selected" : ""}" data-idx="${i}">
                 <span>${esc(a.label)}</span>
                 <span class="cmdk-hint">${esc(a.hint)}</span>
               </button>`
-          )
-          .join("")
+        )
+        .join("")
       : `<div class="muted" style="padding:10px">No matching commands</div>`;
 
     listEl.querySelectorAll(".cmdk-item").forEach((btn) => {
