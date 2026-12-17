@@ -94,8 +94,13 @@ body {
 }
 
 @keyframes bgFloat {
-  0% { background-position: 0% 0%, 100% 0%, 0 0, 0 0; }
-  100% { background-position: 6% 4%, 92% 6%, 0 0, 0 0; }
+  0% {
+    background-position: 0% 0%, 100% 0%, 0 0, 0 0;
+  }
+
+  100% {
+    background-position: 6% 4%, 92% 6%, 0 0, 0 0;
+  }
 }
 
 code,
