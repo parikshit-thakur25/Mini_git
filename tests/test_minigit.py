@@ -107,3 +107,7 @@ def test_web_api(tmp_path: Path, monkeypatch) -> None:
     ).json()
     assert cli_res["ok"] is True
     assert "On branch main" in cli_res["output"]
+
+    # Download bundles for macOS & Windows
+    assert client.get("/api/download/macos").status_code == 200
+    assert client.get("/api/download/windows").status_code == 200

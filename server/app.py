@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import os
 import shlex
+import zipfile
 from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -434,6 +436,43 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
         return {"ok": True, "output": out, "internals": _repo_internals(repo)}
     except Exception as exc:
         return {"ok": False, "output": f"error: {exc}", "internals": _repo_internals(repo)}
+
+
+@app.get("/api/download/{platform}")
+def download_cli_bundle(platform: str) -> StreamingResponse:
+    """Bundle the pure-Python minigit CLI with an OS-specific launcher."""
+    if platform not in ("macos", "windows"):
+        raise HTTPException(status_code=404, detail="Unsupported platform")
+
+    buf = io.BytesIO()
+    minigit_dir = PROJECT_ROOT / "minigit"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for py_file in sorted(minigit_dir.glob("*.py")):
+            zf.write(py_file, arcname=f"minigit/{py_file.name}")
+
+        if platform == "macos":
+            launcher = "#!/usr/bin/env bash\npython3 -m minigit \"$@\"\n"
+            info = zipfile.ZipInfo("minigit-cli")
+            info.external_attr = 0o755 << 16
+            zf.writestr(info, launcher)
+            zf.writestr(
+                "README.txt",
+                "MiniGit for macOS\n\nRun commands using:\n  ./minigit-cli init\n  ./minigit-cli status\n\nOr install globally:\n  sudo cp minigit-cli /usr/local/bin/minigit\n",
+            )
+        else:
+            zf.writestr("minigit.bat", "@echo off\r\npython -m minigit %*\r\n")
+            zf.writestr(
+                "README.txt",
+                "MiniGit for Windows\r\n\r\nRun commands in Command Prompt or PowerShell:\r\n  minigit.bat init\r\n  minigit.bat status\r\n",
+            )
+
+    buf.seek(0)
+    filename = f"minigit-{platform}.zip"
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 if WEB_DIR.is_dir():

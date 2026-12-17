@@ -400,12 +400,35 @@ h3 {
   font-size: 11px;
   color: var(--muted);
 }
-.stage-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot-file { background: var(--muted); }
-.dot-stage { background: var(--amber); }
-.dot-main { background: var(--accent); }
-.dot-feat { background: var(--pink); }
+
+.stage-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-file {
+  background: var(--muted);
+}
+
+.dot-stage {
+  background: var(--amber);
+}
+
+.dot-main {
+  background: var(--accent);
+}
+
+.dot-feat {
+  background: var(--pink);
+}
 
 .stage-legend span {
   display: inline-flex;
@@ -1018,10 +1041,30 @@ h3 {
   overflow-x: auto;
   padding: 8px 0;
 }
-.diff-line { padding: 1.5px 14px; white-space: pre; border-left: 3px solid transparent; }
-.diff-line.add { background: var(--emerald-soft); color: var(--emerald); border-left-color: var(--emerald); }
-.diff-line.del { background: var(--coral-soft); color: var(--coral); border-left-color: var(--coral); }
-.diff-line.hunk { background: var(--pink-soft); color: var(--pink); border-left-color: var(--pink); }
+
+.diff-line {
+  padding: 1.5px 14px;
+  white-space: pre;
+  border-left: 3px solid transparent;
+}
+
+.diff-line.add {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-left-color: var(--emerald);
+}
+
+.diff-line.del {
+  background: var(--coral-soft);
+  color: var(--coral);
+  border-left-color: var(--coral);
+}
+
+.diff-line.hunk {
+  background: var(--pink-soft);
+  color: var(--pink);
+  border-left-color: var(--pink);
+}
 
 .diff-line {
   padding: 1.5px 14px;
@@ -1243,3 +1286,41 @@ h3 {
   margin-bottom: 6px;
   background: var(--bg);
 }
+
+/* Separate Pink-Rose Download Boxes */
+.download-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 720px) { .download-grid { grid-template-columns: 1fr; } }
+
+.download-box {
+  background: var(--accent-soft);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--r-lg);
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+  box-shadow: var(--shadow);
+}
+
+.dl-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+}
+.dl-head h3 { margin: 0; color: var(--text); font-size: 1.15rem; }
+.dl-head span { font-family: var(--font-mono); font-size: 12px; }
+.download-box p { margin: 0; font-size: 13.5px; }
+
+.btn-rose {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 16px;
+}
+.btn-rose:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
