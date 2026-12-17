@@ -395,6 +395,7 @@ async function handleRoute() {
     document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
 
     $("heroSection").hidden = navKey !== "overview";
+    if ($("cue-arch")) $("cue-arch").hidden = navKey !== "overview";
     $("architecture").hidden = navKey !== "architecture";
     $("sandbox").hidden = navKey !== "sandbox";
     window.scrollTo({ top: 0, behavior: "instant" });
