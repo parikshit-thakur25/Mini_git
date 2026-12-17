@@ -85,82 +85,15 @@
         <div class="stage-panel">
           <div class="stage-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="stage-title">minigit &bull; merkle graph</span>
+            <span class="stage-title">minigit &bull; object lattice</span>
           </div>
-          <svg id="heroDiagram" viewBox="0 0 460 300" role="img" aria-label="MiniGit Merkle DAG">
-            <defs>
-              <marker id="dagArrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--line-strong)" />
-              </marker>
-              <marker id="dagArrowActive" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
-                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--accent)" />
-              </marker>
-            </defs>
-
-            <!-- Branch & Merkle Edges -->
-            <path class="hd-edge" data-step="0" d="M 110 218 C 110 175, 165 175, 165 142" fill="none"
-              stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
-            <path class="hd-edge" data-step="0" d="M 220 218 C 220 175, 165 175, 165 142" fill="none"
-              stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
-            <path class="hd-edge" data-step="1" d="M 165 104 L 165 68" fill="none" stroke="var(--line-strong)"
-              stroke-width="1.8" marker-end="url(#dagArrow)" />
-            <path class="hd-edge" data-step="2" d="M 222 48 C 275 48, 275 94, 322 94" fill="none"
-              stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#dagArrow)" />
-            <path class="hd-edge" data-step="3" d="M 358 118 L 358 176" fill="none" stroke="var(--line-strong)"
-              stroke-width="1.8" marker-end="url(#dagArrow)" />
-
-            <!-- Blobs (Step 0) -->
-            <g class="hd-node" data-step="0">
-              <rect x="55" y="218" width="110" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.5" />
-              <text x="110" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
-                font-size="10.5" font-weight="600">blob main.py</text>
-              <text x="110" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
-                font-size="9">sha1: 9f2a10c</text>
-
-              <rect x="178" y="218" width="112" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.5" />
-              <text x="234" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
-                font-size="10.5" font-weight="600">blob README</text>
-              <text x="234" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
-                font-size="9">sha1: ce01362</text>
-            </g>
-
-            <!-- Root Tree (Step 1) -->
-            <g class="hd-node" data-step="1">
-              <rect x="105" y="104" width="120" height="38" rx="7" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.5" />
-              <text x="165" y="121" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
-                font-size="11" font-weight="600">tree 4b825dc</text>
-              <text x="165" y="134" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
-                font-size="9">2 entries (100644)</text>
-            </g>
-
-            <!-- Main Commit (Step 2) -->
-            <g class="hd-node" data-step="2">
-              <rect x="108" y="28" width="114" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.6" />
-              <text x="165" y="46" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
-                font-size="11" font-weight="600">commit a1c4e09</text>
-              <text x="165" y="60" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
-                font-size="9">HEAD &rarr; main</text>
-            </g>
-
-            <!-- Feature Branch + Commit (Step 3) -->
-            <g class="hd-node" data-step="3">
-              <rect x="300" y="76" width="116" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.6" />
-              <text x="358" y="94" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
-                font-size="11" font-weight="600">commit 8f3a1c2</text>
-              <text x="358" y="108" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
-                font-size="9">branch: feature</text>
-
-              <rect x="308" y="180" width="100" height="32" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
-                stroke-width="1.5" />
-              <text x="358" y="200" text-anchor="middle" fill="var(--pink)" font-family="JetBrains Mono, monospace"
-                font-size="10.5" font-weight="600">tree 7c19e4a</text>
-            </g>
-          </svg>
+          <canvas id="heroCanvas"></canvas>
+          <div class="stage-legend">
+            <span><i class="dot dot-file"></i>working tree</span>
+            <span><i class="dot dot-stage"></i>staged</span>
+            <span><i class="dot dot-main"></i>main</span>
+            <span><i class="dot dot-feat"></i>feature</span>
+          </div>
           <div class="stage-term">
             <span class="prompt">$</span>
             <span id="heroTyped">minigit log --graph</span>
