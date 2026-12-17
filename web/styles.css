@@ -70,6 +70,12 @@
 body {
   margin: 0;
   background-color: var(--bg);
+  background-image:
+    radial-gradient(640px circle at 18% 15%, rgba(88, 28, 135, 0.15), transparent 65%),
+    radial-gradient(560px circle at 82% 22%, rgba(217, 70, 104, 0.08), transparent 65%);
+  background-size: 120% 120%;
+  background-attachment: fixed;
+  animation: ambientDrift 20s ease-in-out infinite alternate;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -79,6 +85,14 @@ body {
 
 :root[data-theme="light"] body {
   background-color: var(--bg);
+  background-image:
+    radial-gradient(640px circle at 18% 15%, rgba(126, 34, 206, 0.05), transparent 65%),
+    radial-gradient(560px circle at 82% 22%, rgba(217, 70, 104, 0.05), transparent 65%);
+}
+
+@keyframes ambientDrift {
+  0% { background-position: 0% 0%, 100% 0%; }
+  100% { background-position: 8% 6%, 92% 8%; }
 }
 
 code,
