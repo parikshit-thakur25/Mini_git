@@ -1420,6 +1420,7 @@ h3 {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--accent);
 }
+
 .btn-rose-sm:hover {
   background: var(--accent);
   border-color: var(--accent);
@@ -1431,6 +1432,7 @@ h3 {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--accent);
 }
+
 .btn-rose-sm:hover {
   background: var(--accent);
   border-color: var(--accent);
