@@ -391,11 +391,11 @@ async function handleRoute() {
 
     const navKey = raw || "overview";
     document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
-    if (raw === "architecture") {
-      $("architecture").scrollIntoView({ behavior: "smooth" });
-    } else if (raw === "sandbox") {
-      $("sandbox").scrollIntoView({ behavior: "smooth" });
-    }
+
+    $("heroSection").hidden = navKey !== "overview";
+    $("architecture").hidden = navKey !== "architecture";
+    $("sandbox").hidden = navKey !== "sandbox";
+    window.scrollTo({ top: 0, behavior: "instant" });
     return;
   }
 

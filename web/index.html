@@ -61,7 +61,7 @@
     <!-- LANDING / OVERVIEW + ARCHITECTURE VIEW                    -->
     <!-- ========================================================= -->
     <section id="view-home">
-      <div class="hero-grid">
+      <div class="hero-grid" id="heroSection">
         <div class="hero-copy">
           <h1>Git internals,<br><span class="dim">visible from disk to browser.</span></h1>
           <p class="hero-sub">
@@ -128,7 +128,7 @@
       </div>
 
       <!-- Interactive Architecture Tracer -->
-      <section id="architecture" class="arch-section">
+      <section id="architecture" class="arch-section" hidden>
         <div class="section-head">
           <div>
             <div class="eyebrow">System Architecture</div>
@@ -172,7 +172,7 @@
       </section>
 
       <!-- Interactive Split-Pane CLI Sandbox -->
-      <section id="sandbox" class="arch-section" style="margin-top:48px">
+      <section id="sandbox" class="arch-section" hidden>
         <div class="section-head">
           <div>
             <div class="eyebrow">Live Sandbox</div>

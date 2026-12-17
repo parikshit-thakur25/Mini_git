@@ -154,12 +154,25 @@ a {
   text-decoration: underline;
 }
 
+[hidden] { display: none !important; }
+
 .nav-link {
   color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 6px 2px;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
 }
 
 .nav-link:hover {
   color: var(--text);
+}
+
+.nav-link.active {
+  color: var(--text);
+  background: transparent;
+  border-bottom-color: var(--accent);
 }
 
 .badge-py {
