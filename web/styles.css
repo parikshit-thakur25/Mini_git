@@ -8,20 +8,20 @@
   --muted: #a1a1aa;
   --subtle: #71717a;
 
-  /* Original Signature Accents: Electric Rose-Coral + Mint Teal */
-  --accent: #f43f5e;
-  --accent-strong: #e11d48;
-  --accent-soft: rgba(244, 63, 94, 0.12);
+  /* Refined Muted Dark Accents (non-neon on AMOLED #000000) */
+  --accent: #d94668;
+  --accent-strong: #be123c;
+  --accent-soft: rgba(217, 70, 104, 0.1);
   --on-accent: #ffffff;
-  --pink: #2dd4bf;
-  --pink-soft: rgba(45, 212, 191, 0.12);
-  --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.12);
-  --emerald: #2dd4bf;
-  --emerald-soft: rgba(45, 212, 191, 0.12);
-  --coral: #fb7185;
-  --coral-soft: rgba(251, 113, 133, 0.12);
-  --violet: #2dd4bf;
+  --pink: #4ea89e;
+  --pink-soft: rgba(78, 168, 158, 0.1);
+  --amber: #c98a32;
+  --amber-soft: rgba(201, 138, 50, 0.1);
+  --emerald: #4ea89e;
+  --emerald-soft: rgba(78, 168, 158, 0.1);
+  --coral: #d95c6e;
+  --coral-soft: rgba(217, 92, 110, 0.1);
+  --violet: #4ea89e;
 
   --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

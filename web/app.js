@@ -51,7 +51,7 @@ $("theme-toggle").addEventListener("click", () => {
   const cur = document.documentElement.getAttribute("data-theme") || "dark";
   const next = cur === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
-  try { localStorage.setItem("minigit-theme", next); } catch (e) {}
+  try { localStorage.setItem("minigit-theme", next); } catch (e) { }
 });
 
 // ---------------------------------------------------------------------------
@@ -117,10 +117,10 @@ function initHeroCanvas() {
     const sinT = Math.sin(tilt);
 
     const palette = [
-      isLight ? "#71717a" : "#71717a", // working file
-      "#f59e0b",                        // staged
-      "#f43f5e",                        // main commit
-      "#2dd4bf",                        // feature branch
+      isLight ? "#71717a" : "#52525b", // working file
+      "#c98a32",                        // staged
+      "#d94668",                        // main commit
+      "#4ea89e",                        // feature branch
     ];
 
     const projected = [];
@@ -916,31 +916,31 @@ function renderSandboxViz() {
     const commits = sandboxInternals.commits || [];
     body.innerHTML = commits.length
       ? commits
-          .map(
-            (c) =>
-              `<div class="viz-item"><span><strong style="color:var(--accent)">${c.oid.slice(0, 7)}</strong> ${esc(c.message)}</span><span class="muted">tree ${c.tree.slice(0, 7)}</span></div>`
-          )
-          .join("")
+        .map(
+          (c) =>
+            `<div class="viz-item"><span><strong style="color:var(--accent)">${c.oid.slice(0, 7)}</strong> ${esc(c.message)}</span><span class="muted">tree ${c.tree.slice(0, 7)}</span></div>`
+        )
+        .join("")
       : `<div class="muted">No commits yet.</div>`;
   } else if (sandboxVizTab === "index") {
     const idx = sandboxInternals.index || [];
     body.innerHTML = idx.length
       ? idx
-          .map(
-            (e) =>
-              `<div class="viz-item"><span>${esc(e.path)}</span><span class="muted">${e.oid.slice(0, 7)} &bull; ${e.size}B</span></div>`
-          )
-          .join("")
+        .map(
+          (e) =>
+            `<div class="viz-item"><span>${esc(e.path)}</span><span class="muted">${e.oid.slice(0, 7)} &bull; ${e.size}B</span></div>`
+        )
+        .join("")
       : `<div class="muted">Index is empty.</div>`;
   } else if (sandboxVizTab === "objects") {
     const objs = sandboxInternals.objects || [];
     body.innerHTML = objs.length
       ? objs
-          .map(
-            (o) =>
-              `<div class="viz-item"><span><code>${o.oid.slice(0, 12)}…</code></span><span style="color:var(--pink)">${o.type} (${o.size}B)</span></div>`
-          )
-          .join("")
+        .map(
+          (o) =>
+            `<div class="viz-item"><span><code>${o.oid.slice(0, 12)}…</code></span><span style="color:var(--pink)">${o.type} (${o.size}B)</span></div>`
+        )
+        .join("")
       : `<div class="muted">No objects stored.</div>`;
   } else if (sandboxVizTab === "refs") {
     const branches = Object.entries(sandboxInternals.branches || {});
