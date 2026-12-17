@@ -1071,3 +1071,96 @@ function initCrystalBg() {
 }
 
 initCrystalBg();
+
+// ---------------------------------------------------------------------------
+// Command Palette (Cmd+K / Ctrl+K)
+// ---------------------------------------------------------------------------
+
+const CMDK_ACTIONS = [
+  { label: "Go to Overview", hint: "#/", run: () => setHash("#/") },
+  { label: "Go to Architecture Tracer", hint: "#/architecture", run: () => setHash("#/architecture") },
+  { label: "Go to Live CLI Sandbox", hint: "#/sandbox", run: () => setHash("#/sandbox") },
+  { label: "Explore Repositories", hint: "#/repos", run: () => setHash("#/repos") },
+  { label: "Toggle Light / Dark Theme", hint: "theme", run: () => $("theme-toggle").click() },
+  { label: "Download MiniGit for macOS", hint: ".zip", run: () => { location.href = "/api/download/macos"; } },
+  { label: "Download MiniGit for Windows", hint: ".zip", run: () => { location.href = "/api/download/windows"; } },
+  { label: "Open GitHub Repository", hint: "github.com", run: () => window.open("https://github.com/parikshit-thakur25/Mini_git", "_blank") },
+];
+
+function openCmdK() {
+  let selectedIdx = 0;
+  openModal(
+    "Quick Shortcuts (⌘K)",
+    `<input id="cmdkInput" class="cmdk-input" placeholder="Type a command or jump to..." autocomplete="off" />
+     <div id="cmdkList" class="cmdk-list"></div>`
+  );
+
+  const input = $("cmdkInput");
+  const listEl = $("cmdkList");
+
+  function getFiltered() {
+    const q = input.value.trim().toLowerCase();
+    return CMDK_ACTIONS.filter((a) => !q || a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q));
+  }
+
+  function renderList() {
+    const items = getFiltered();
+    if (selectedIdx >= items.length) selectedIdx = Math.max(0, items.length - 1);
+    listEl.innerHTML = items.length
+      ? items
+          .map(
+            (a, i) =>
+              `<button type="button" class="cmdk-item ${i === selectedIdx ? "selected" : ""}" data-idx="${i}">
+                <span>${esc(a.label)}</span>
+                <span class="cmdk-hint">${esc(a.hint)}</span>
+              </button>`
+          )
+          .join("")
+      : `<div class="muted" style="padding:10px">No matching commands</div>`;
+
+    listEl.querySelectorAll(".cmdk-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = items[Number(btn.dataset.idx)];
+        closeModal();
+        item?.run();
+      });
+    });
+  }
+
+  input.addEventListener("input", () => {
+    selectedIdx = 0;
+    renderList();
+  });
+
+  input.addEventListener("keydown", (e) => {
+    const items = getFiltered();
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      selectedIdx = (selectedIdx + 1) % Math.max(1, items.length);
+      renderList();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      selectedIdx = (selectedIdx - 1 + Math.max(1, items.length)) % Math.max(1, items.length);
+      renderList();
+    } else if (e.key === "Enter" && items[selectedIdx]) {
+      e.preventDefault();
+      const item = items[selectedIdx];
+      closeModal();
+      item.run();
+    }
+  });
+
+  renderList();
+  input.focus();
+}
+
+$("cmdk-trigger")?.addEventListener("click", openCmdK);
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    if ($("modal-backdrop").hidden) openCmdK();
+    else closeModal();
+  } else if (e.key === "Escape" && !$("modal-backdrop").hidden) {
+    closeModal();
+  }
+});
