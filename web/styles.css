@@ -1725,3 +1725,21 @@ html {
   opacity: 0 !important;
   pointer-events: none;
 }
+
+/* Subtle Stack Pills on Hero Left */
+.stack-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.stack-pills span {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 4px 10px;
+}
