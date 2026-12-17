@@ -46,8 +46,6 @@
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
           </svg>
         </button>
-        <button class="btn btn-secondary btn-sm" id="btn-import-gh">Import GitHub</button>
-        <button class="btn btn-primary btn-sm" id="btn-new-repo">+ Init Repo</button>
       </nav>
     </div>
   </header>
@@ -256,7 +254,11 @@
           <div class="eyebrow">Workspace</div>
           <h2>Repositories</h2>
         </div>
-        <span class="muted" id="repos-count"></span>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="muted" id="repos-count"></span>
+          <button class="btn btn-secondary btn-sm" id="btn-import-gh">Import GitHub</button>
+          <button class="btn btn-primary btn-sm" id="btn-new-repo">+ Init Repo</button>
+        </div>
       </div>
       <div class="panel">
         <table class="data-table">
