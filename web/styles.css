@@ -1681,10 +1681,15 @@ html {
 /* Full-Viewport Sections & Smooth Scroll Reveal (like parikshit07.tech) */
 .hero-screen {
   position: relative;
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
   justify-content: center;
+  padding-bottom: 36px;
+}
+
+.hero-screen > .container {
+  padding: 0;
 }
 
 .hero-screen .hero-grid {
@@ -1698,7 +1703,11 @@ html {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 72px 0 36px;
+  padding: 40px 0 36px;
+}
+
+.full-section > .container {
+  padding: 0;
 }
 
 .reveal {
