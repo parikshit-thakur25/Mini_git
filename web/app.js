@@ -918,7 +918,7 @@ function renderSandboxViz() {
       ? commits
         .map(
           (c) =>
-            `<div class="viz-item"><span><strong style="color:var(--accent)">${c.oid.slice(0, 7)}</strong> ${esc(c.message)}</span><span class="muted">tree ${c.tree.slice(0, 7)}</span></div>`
+            `<div class="viz-item" style="cursor:pointer" data-xray="${c.oid}"><span><strong style="color:var(--accent)">${c.oid.slice(0, 7)}</strong> ${esc(c.message)}</span><span class="muted">tree ${c.tree.slice(0, 7)}</span></div>`
         )
         .join("")
       : `<div class="muted">No commits yet.</div>`;
@@ -928,7 +928,7 @@ function renderSandboxViz() {
       ? idx
         .map(
           (e) =>
-            `<div class="viz-item"><span>${esc(e.path)}</span><span class="muted">${e.oid.slice(0, 7)} &bull; ${e.size}B</span></div>`
+            `<div class="viz-item" style="cursor:pointer" data-xray="${e.oid}"><span>${esc(e.path)}</span><span class="muted">${e.oid.slice(0, 7)} &bull; ${e.size}B</span></div>`
         )
         .join("")
       : `<div class="muted">Index is empty.</div>`;
@@ -938,7 +938,7 @@ function renderSandboxViz() {
       ? objs
         .map(
           (o) =>
-            `<div class="viz-item"><span><code>${o.oid.slice(0, 12)}…</code></span><span style="color:var(--pink)">${o.type} (${o.size}B)</span></div>`
+            `<div class="viz-item" style="cursor:pointer" data-xray="${o.oid}"><span><code>${o.oid.slice(0, 12)}…</code></span><span style="color:var(--pink)">${o.type} (${o.size}B)</span></div>`
         )
         .join("")
       : `<div class="muted">No objects stored.</div>`;
@@ -949,11 +949,18 @@ function renderSandboxViz() {
       ${branches
         .map(
           ([b, oid]) =>
-            `<div class="viz-item"><span>refs/heads/<strong>${esc(b)}</strong></span><span class="muted">${oid.slice(0, 7)}</span></div>`
+            `<div class="viz-item" style="cursor:pointer" data-xray="${oid}"><span>refs/heads/<strong>${esc(b)}</strong></span><span class="muted">${oid.slice(0, 7)}</span></div>`
         )
         .join("")}
     `;
   }
+
+  body.querySelectorAll("[data-xray]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.repo = "hello-minigit";
+      openObjectInspector(el.dataset.xray);
+    });
+  });
 }
 
 async function initSandbox() {
