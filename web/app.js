@@ -379,6 +379,9 @@ function applyTrace(key) {
 // Hash Router
 // ---------------------------------------------------------------------------
 
+let lastNavKey = "overview";
+const NAV_ORDER = ["overview", "architecture", "sandbox"];
+
 async function handleRoute() {
   const raw = location.hash.replace(/^#\/?/, "");
 
@@ -394,10 +397,27 @@ async function handleRoute() {
     const navKey = raw || "overview";
     document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
 
-    $("heroSection").hidden = navKey !== "overview";
+    const sections = {
+      overview: $("heroSection"),
+      architecture: $("architecture"),
+      sandbox: $("sandbox"),
+    };
+
+    const prevIdx = NAV_ORDER.indexOf(lastNavKey);
+    const nextIdx = NAV_ORDER.indexOf(navKey);
+    const animClass = nextIdx >= prevIdx ? "slide-up" : "slide-down";
+
+    for (const [k, el] of Object.entries(sections)) {
+      if (!el) continue;
+      el.hidden = k !== navKey;
+      el.classList.remove("slide-up", "slide-down");
+      if (k === navKey && navKey !== lastNavKey) {
+        void el.offsetWidth;
+        el.classList.add(animClass);
+      }
+    }
     if ($("cue-arch")) $("cue-arch").hidden = navKey !== "overview";
-    $("architecture").hidden = navKey !== "architecture";
-    $("sandbox").hidden = navKey !== "sandbox";
+    lastNavKey = navKey;
     window.scrollTo({ top: 0, behavior: "instant" });
     return;
   }
