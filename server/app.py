@@ -18,7 +18,8 @@ from minigit.repo import Repository
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = PROJECT_ROOT / "web"
-DEFAULT_REPOS_DIR = Path(os.environ.get("MINIGIT_REPOS_DIR", PROJECT_ROOT / "repos"))
+_FALLBACK_REPOS = Path("/tmp/minigit-repos") if os.environ.get("VERCEL") else (PROJECT_ROOT / "repos")
+DEFAULT_REPOS_DIR = Path(os.environ.get("MINIGIT_REPOS_DIR", _FALLBACK_REPOS))
 
 
 class CreateRepoRequest(BaseModel):
@@ -43,10 +44,17 @@ def get_repos_root() -> Path:
     return DEFAULT_REPOS_DIR
 
 
+def ensure_seeded() -> Path:
+    root = get_repos_root()
+    if not any((p / ".minigit").is_dir() for p in root.iterdir() if p.is_dir()):
+        seed_demo_repo()
+    return root
+
+
 def _safe_repo(name: str) -> Repository:
     if "/" in name or "\\" in name or name in ("", ".", ".."):
         raise HTTPException(status_code=400, detail="Invalid repository name")
-    repo_path = get_repos_root() / name
+    repo_path = ensure_seeded() / name
     if not (repo_path / ".minigit").is_dir():
         raise HTTPException(status_code=404, detail=f"Repository '{name}' not found")
     return Repository(repo_path)
@@ -106,7 +114,7 @@ def on_startup() -> None:
 
 @app.get("/api/repos")
 def list_repos() -> list[dict]:
-    root = get_repos_root()
+    root = ensure_seeded()
     repos = []
     for p in sorted(root.iterdir()):
         if p.is_dir() and (p / ".minigit").is_dir():
