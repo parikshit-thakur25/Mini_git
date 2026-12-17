@@ -163,6 +163,43 @@
           </div>
         </div>
       </section>
+
+      <!-- Commands Reference & CLI Quickstart -->
+      <section class="arch-section" style="margin-top:48px">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">CLI Reference</div>
+            <h2>Core Commands &amp; Quickstart</h2>
+          </div>
+          <p class="muted">Clone from GitHub and run MiniGit locally on macOS, Windows, or Linux.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Quickstart (Python 3.10+)</strong>
+            <code class="muted">git clone https://github.com/parikshit-thakur25/Mini_git.git</code>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Purpose</th>
+                <th>Touches in <code>.minigit/</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>minigit init</code></td><td>Initialize empty repository &amp; unborn <code>main</code></td><td><code>objects/</code>, <code>refs/heads/</code>, <code>HEAD</code></td></tr>
+              <tr><td><code>minigit add &lt;paths&gt;</code></td><td>Hash files as zlib blobs and stage them</td><td><code>objects/</code>, <code>index</code></td></tr>
+              <tr><td><code>minigit commit -m &quot;msg&quot;</code></td><td>Build binary trees, write commit, advance branch</td><td><code>objects/</code>, <code>refs/heads/*</code></td></tr>
+              <tr><td><code>minigit status</code></td><td>Compare working tree, index, and <code>HEAD</code></td><td>read-only</td></tr>
+              <tr><td><code>minigit log</code></td><td>Walk parent commit chain from <code>HEAD</code></td><td>read-only</td></tr>
+              <tr><td><code>minigit branch [name]</code></td><td>List or create branch pointers</td><td><code>refs/heads/*</code></td></tr>
+              <tr><td><code>minigit checkout [-b] &lt;ref&gt;</code></td><td>Switch branches and materialize tree on disk</td><td><code>HEAD</code>, <code>index</code>, worktree</td></tr>
+              <tr><td><code>minigit cat-file -p &lt;oid&gt;</code></td><td>Inspect raw decompressed blob, tree, or commit</td><td><code>objects/</code> (read-only)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
 
     <!-- ========================================================= -->
