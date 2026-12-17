@@ -70,28 +70,47 @@ function initHeroCanvas() {
     { cmd: 'minigit commit -m "docs: add usage"', out: "[8f3a1c2] docs: add usage (parent a1c4e09)" },
   ];
 
-  // 3D Dotted Torus (ring lattice) of 420 particles
+  // 3D Volumetric "MG" logo made of colored beads
   const points = [];
-  const U = 30;
-  const V = 14;
-  const R = 0.72;
-  const r = 0.32;
-  for (let i = 0; i < U; i++) {
-    const u = (i / U) * Math.PI * 2;
-    for (let j = 0; j < V; j++) {
-      const v = (j / V) * Math.PI * 2;
-      const x = (R + r * Math.cos(v)) * Math.cos(u);
-      const y = (R + r * Math.cos(v)) * Math.sin(u);
-      const z = r * Math.sin(v);
-      const idx = i * V + j;
+  function addSegment(x1, y1, x2, y2, steps) {
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const bx = x1 + (x2 - x1) * t;
+      const by = y1 + (y2 - y1) * t;
+      for (let layer = -1; layer <= 1; layer++) {
+        points.push({
+          x: bx + (Math.random() - 0.5) * 0.035,
+          y: by + (Math.random() - 0.5) * 0.035,
+          z: layer * 0.09 + (Math.random() - 0.5) * 0.03,
+          kind: (points.length) % 11 === 0 ? 3 : (points.length) % 5 === 0 ? 1 : (points.length) % 3 === 0 ? 2 : 0,
+        });
+      }
+    }
+  }
+
+  // Letter "M" (left: x from -0.95 to -0.15)
+  addSegment(-0.95, 0.52, -0.95, -0.52, 18);
+  addSegment(-0.95, -0.52, -0.55, 0.08, 14);
+  addSegment(-0.55, 0.08, -0.15, -0.52, 14);
+  addSegment(-0.15, -0.52, -0.15, 0.52, 18);
+
+  // Letter "G" (right: x from 0.15 to 0.95)
+  const gSteps = 44;
+  for (let i = 0; i <= gSteps; i++) {
+    const a = 0.35 + (i / gSteps) * (Math.PI * 1.65); // open on right
+    const bx = 0.55 + Math.cos(a) * 0.40;
+    const by = Math.sin(a) * 0.52;
+    for (let layer = -1; layer <= 1; layer++) {
       points.push({
-        x,
-        y,
-        z,
-        kind: idx % 11 === 0 ? 3 : idx % 5 === 0 ? 1 : idx % 3 === 0 ? 2 : 0,
+        x: bx + (Math.random() - 0.5) * 0.03,
+        y: by + (Math.random() - 0.5) * 0.03,
+        z: layer * 0.09 + (Math.random() - 0.5) * 0.03,
+        kind: (points.length) % 11 === 0 ? 3 : (points.length) % 5 === 0 ? 1 : (points.length) % 3 === 0 ? 2 : 0,
       });
     }
   }
+  addSegment(0.55, 0.06, 0.93, 0.06, 10);
+  addSegment(0.93, 0.06, 0.93, 0.42, 9);
 
   let step = 0;
   let tick = 0;
@@ -114,14 +133,16 @@ function initHeroCanvas() {
 
     ctx.clearRect(0, 0, w, h);
 
-    const cx = w * 0.43;
-    const cy = h * 0.5;
-    const scaleBase = Math.min(w, h) * 0.36;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-    const tilt = 0.62;
-    const cosT = Math.cos(tilt);
-    const sinT = Math.sin(tilt);
+    const cx = w * 0.41;
+    const cy = h * 0.52;
+    const scaleBase = Math.min(w, h) * 0.44;
+    // Gentle oscillating 3D yaw so "MG" stays readable
+    const yaw = Math.sin(angle) * 0.52;
+    const pitch = Math.cos(angle * 0.7) * 0.14;
+    const cosA = Math.cos(yaw);
+    const sinA = Math.sin(yaw);
+    const cosT = Math.cos(pitch);
+    const sinT = Math.sin(pitch);
 
     const palette = isLight
       ? ["#3f3f46", "#b45309", "#be123c", "#0f766e"]
@@ -133,7 +154,7 @@ function initHeroCanvas() {
       const rz = p.x * sinA + p.z * cosA;
       const ry = p.y * cosT - rz * sinT;
       const fz = p.y * sinT + rz * cosT;
-      const persp = 2.2 / (3.0 - fz);
+      const persp = 2.4 / (3.0 - fz);
       projected.push({
         sx: cx + rx * scaleBase * persp,
         sy: cy + ry * scaleBase * persp,
@@ -145,9 +166,9 @@ function initHeroCanvas() {
     projected.sort((a, b) => a.fz - b.fz);
 
     for (const pt of projected) {
-      const minAlpha = isLight ? 0.42 : 0.22;
-      const alpha = Math.max(minAlpha, Math.min(0.95, (pt.fz + 1.2) * 0.48));
-      const size = pt.fz > 0.2 ? 2.4 : 1.7;
+      const minAlpha = isLight ? 0.45 : 0.3;
+      const alpha = Math.max(minAlpha, Math.min(0.95, (pt.fz + 1.0) * 0.6));
+      const size = pt.fz > 0.05 ? 2.6 : 1.9;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = palette[pt.kind];
       ctx.beginPath();
@@ -156,7 +177,7 @@ function initHeroCanvas() {
     }
     ctx.globalAlpha = 1;
 
-    angle += 0.005;
+    angle += 0.015;
     tick++;
     if (tick % 170 === 0) {
       step = (step + 1) % frames.length;
