@@ -59,35 +59,113 @@ $("theme-toggle").addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 
 function initHeroCanvas() {
-  const svg = $("heroDiagram");
-  if (!svg) return;
+  const canvas = $("heroCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
 
   const frames = [
-    { cmd: "minigit status", out: "modified: src/main.py (working tree)" },
     { cmd: "minigit add src/main.py README.md", out: "staged 2 blobs -> .minigit/index" },
-    { cmd: 'minigit commit -m "initial commit"', out: "wrote tree 4b825dc + commit a1c4e09" },
-    { cmd: "minigit checkout -b feature/docs", out: "HEAD -> refs/heads/feature/docs" },
+    { cmd: 'minigit commit -m "initial commit"', out: "[a1c4e09] initial commit (tree 4b825dc)" },
+    { cmd: "minigit checkout -b feature/docs", out: "Switched to branch 'feature/docs'" },
+    { cmd: 'minigit commit -m "docs: add usage"', out: "[8f3a1c2] docs: add usage (parent a1c4e09)" },
   ];
 
-  let step = 0;
-  function update() {
-    svg.querySelectorAll(".hd-node").forEach((n) => {
-      n.classList.toggle("active", Number(n.dataset.step) === step);
-    });
-    svg.querySelectorAll(".hd-edge").forEach((e) => {
-      const active = Number(e.dataset.step) <= step;
-      e.classList.toggle("active", active);
-      e.setAttribute("marker-end", active ? "url(#dagArrowActive)" : "url(#dagArrow)");
-    });
-    $("heroTyped").textContent = frames[step].cmd;
-    $("heroOut").textContent = frames[step].out;
+  // 3D Dotted Torus (ring lattice) of 420 particles
+  const points = [];
+  const U = 30;
+  const V = 14;
+  const R = 0.72;
+  const r = 0.32;
+  for (let i = 0; i < U; i++) {
+    const u = (i / U) * Math.PI * 2;
+    for (let j = 0; j < V; j++) {
+      const v = (j / V) * Math.PI * 2;
+      const x = (R + r * Math.cos(v)) * Math.cos(u);
+      const y = (R + r * Math.cos(v)) * Math.sin(u);
+      const z = r * Math.sin(v);
+      const idx = i * V + j;
+      points.push({
+        x,
+        y,
+        z,
+        kind: idx % 11 === 0 ? 3 : idx % 5 === 0 ? 1 : idx % 3 === 0 ? 2 : 0,
+      });
+    }
   }
 
-  update();
-  setInterval(() => {
-    step = (step + 1) % frames.length;
-    update();
-  }, 2400);
+  let step = 0;
+  let tick = 0;
+  let angle = 0;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  function draw() {
+    const w = canvas.getBoundingClientRect().width;
+    const h = canvas.getBoundingClientRect().height;
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w * 0.43;
+    const cy = h * 0.5;
+    const scaleBase = Math.min(w, h) * 0.36;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const tilt = 0.62;
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+
+    const palette = isLight
+      ? ["#3f3f46", "#b45309", "#be123c", "#0f766e"]
+      : ["#52525b", "#c98a32", "#d94668", "#4ea89e"];
+
+    const projected = [];
+    for (const p of points) {
+      const rx = p.x * cosA - p.z * sinA;
+      const rz = p.x * sinA + p.z * cosA;
+      const ry = p.y * cosT - rz * sinT;
+      const fz = p.y * sinT + rz * cosT;
+      const persp = 2.2 / (3.0 - fz);
+      projected.push({
+        sx: cx + rx * scaleBase * persp,
+        sy: cy + ry * scaleBase * persp,
+        fz,
+        kind: p.kind,
+      });
+    }
+
+    projected.sort((a, b) => a.fz - b.fz);
+
+    for (const pt of projected) {
+      const minAlpha = isLight ? 0.42 : 0.22;
+      const alpha = Math.max(minAlpha, Math.min(0.95, (pt.fz + 1.2) * 0.48));
+      const size = pt.fz > 0.2 ? 2.4 : 1.7;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = palette[pt.kind];
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    angle += 0.005;
+    tick++;
+    if (tick % 170 === 0) {
+      step = (step + 1) % frames.length;
+      $("heroTyped").textContent = frames[step].cmd;
+      $("heroOut").textContent = frames[step].out;
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
 }
 
 // ---------------------------------------------------------------------------

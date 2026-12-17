@@ -413,28 +413,11 @@ h3 {
   color: var(--muted);
 }
 
-#heroDiagram {
+#heroCanvas {
   width: 100%;
   height: 310px;
   display: block;
   background: var(--bg);
-}
-
-.hd-node rect {
-  transition: stroke 0.25s, fill 0.25s;
-}
-
-.hd-node.active rect {
-  stroke: var(--accent);
-  fill: var(--accent-soft);
-}
-
-.hd-edge {
-  transition: stroke 0.25s;
-}
-
-.hd-edge.active {
-  stroke: var(--accent);
 }
 
 .stage-legend {
@@ -1473,7 +1456,12 @@ h3 {
   font-size: 12.5px;
   cursor: pointer;
 }
-.cmdk-btn:hover { color: var(--text); border-color: var(--accent); }
+
+.cmdk-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
 .cmdk-btn kbd {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1512,10 +1500,13 @@ h3 {
   text-align: left;
   cursor: pointer;
 }
-.cmdk-item:hover, .cmdk-item.selected {
+
+.cmdk-item:hover,
+.cmdk-item.selected {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
+
 .cmdk-hint {
   font-family: var(--font-mono);
   font-size: 11px;

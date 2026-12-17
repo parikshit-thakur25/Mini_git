@@ -5,26 +5,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MiniGit — Pure Python VCS &amp; Live Repo Browser</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000000'/%3E%3Cg fill='none' stroke='%23d94668' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='16 4 26 9.5 26 22.5 16 28 6 22.5 6 9.5'/%3E%3Cpath d='M11.5 20V12l4.5 4.5L20.5 12v8'/%3E%3C/g%3E%3C/svg%3E" />
   <script>
     (function () {
       var t = null;
-      try { t = localStorage.getItem("minigit-theme"); } catch (e) {}
+      try { t = localStorage.getItem("minigit-theme"); } catch (e) { }
       if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 
 <body>
+  <canvas id="bgCrystals" aria-hidden="true"></canvas>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
         <a href="#/" class="brand" id="home-btn">
-          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
             <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
             <path d="M8 15V9l4 4 4-4v6"></path>
           </svg>
@@ -38,12 +44,19 @@
         <a href="#/" class="nav-link" data-nav="overview">Overview</a>
         <a href="#/architecture" class="nav-link" data-nav="architecture">Architecture</a>
         <a href="#/sandbox" class="nav-link" data-nav="sandbox">Sandbox</a>
-        <a href="#/repos" class="nav-link" data-nav="repos">Repositories</a>
-        <a href="https://github.com/parikshit-thakur25/Mini_git" target="_blank" rel="noopener noreferrer" class="nav-link">GitHub</a>
+        <a href="https://github.com/parikshit-thakur25/Mini_git" target="_blank" rel="noopener noreferrer"
+          class="nav-link">GitHub</a>
+        <button class="cmdk-btn" id="cmdk-trigger" title="Command Palette (⌘K)" type="button">
+          <span>Search</span>
+          <kbd>&#8984;K</kbd>
+        </button>
         <button class="icon-btn" id="theme-toggle" title="Toggle light/dark theme" aria-label="Toggle theme">
-          <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2">
             <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+            <path
+              d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41">
+            </path>
           </svg>
         </button>
       </nav>
@@ -55,7 +68,7 @@
     <!-- LANDING / OVERVIEW + ARCHITECTURE VIEW                    -->
     <!-- ========================================================= -->
     <section id="view-home">
-      <div class="hero-grid">
+      <div class="hero-grid" id="heroSection">
         <div class="hero-copy">
           <h1>Git internals,<br><span class="dim">visible from disk to browser.</span></h1>
           <p class="hero-sub">
@@ -67,26 +80,87 @@
             <a href="/api/download/macos" class="btn btn-rose-sm" download>Download for macOS</a>
             <a href="/api/download/windows" class="btn btn-rose-sm" download>Download for Windows</a>
           </div>
-          <ul class="hero-facts">
-            <li>Pure Python 3</li>
-            <li>SHA-1 + zlib</li>
-            <li>Live .minigit X-Ray</li>
-            <li>macOS &amp; Windows CLI</li>
-          </ul>
         </div>
 
         <div class="stage-panel">
           <div class="stage-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="stage-title">minigit &bull; live commit DAG</span>
+            <span class="stage-title">minigit &bull; merkle graph</span>
           </div>
-          <canvas id="heroCanvas"></canvas>
-          <div class="stage-legend">
-            <span><i class="dot dot-file"></i>working tree</span>
-            <span><i class="dot dot-stage"></i>staged</span>
-            <span><i class="dot dot-main"></i>main</span>
-            <span><i class="dot dot-feat"></i>feature</span>
-          </div>
+          <svg id="heroDiagram" viewBox="0 0 460 300" role="img" aria-label="MiniGit Merkle DAG">
+            <defs>
+              <marker id="dagArrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--line-strong)" />
+              </marker>
+              <marker id="dagArrowActive" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+                <path d="M0,1 L6,3.5 L0,6 Z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- Branch & Merkle Edges -->
+            <path class="hd-edge" data-step="0" d="M 110 218 C 110 175, 165 175, 165 142" fill="none"
+              stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="0" d="M 220 218 C 220 175, 165 175, 165 142" fill="none"
+              stroke="var(--line-strong)" stroke-width="1.6" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="1" d="M 165 104 L 165 68" fill="none" stroke="var(--line-strong)"
+              stroke-width="1.8" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="2" d="M 222 48 C 275 48, 275 94, 322 94" fill="none"
+              stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#dagArrow)" />
+            <path class="hd-edge" data-step="3" d="M 358 118 L 358 176" fill="none" stroke="var(--line-strong)"
+              stroke-width="1.8" marker-end="url(#dagArrow)" />
+
+            <!-- Blobs (Step 0) -->
+            <g class="hd-node" data-step="0">
+              <rect x="55" y="218" width="110" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.5" />
+              <text x="110" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
+                font-size="10.5" font-weight="600">blob main.py</text>
+              <text x="110" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
+                font-size="9">sha1: 9f2a10c</text>
+
+              <rect x="178" y="218" width="112" height="36" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.5" />
+              <text x="234" y="234" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
+                font-size="10.5" font-weight="600">blob README</text>
+              <text x="234" y="247" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
+                font-size="9">sha1: ce01362</text>
+            </g>
+
+            <!-- Root Tree (Step 1) -->
+            <g class="hd-node" data-step="1">
+              <rect x="105" y="104" width="120" height="38" rx="7" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.5" />
+              <text x="165" y="121" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
+                font-size="11" font-weight="600">tree 4b825dc</text>
+              <text x="165" y="134" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
+                font-size="9">2 entries (100644)</text>
+            </g>
+
+            <!-- Main Commit (Step 2) -->
+            <g class="hd-node" data-step="2">
+              <rect x="108" y="28" width="114" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.6" />
+              <text x="165" y="46" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
+                font-size="11" font-weight="600">commit a1c4e09</text>
+              <text x="165" y="60" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
+                font-size="9">HEAD &rarr; main</text>
+            </g>
+
+            <!-- Feature Branch + Commit (Step 3) -->
+            <g class="hd-node" data-step="3">
+              <rect x="300" y="76" width="116" height="40" rx="8" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.6" />
+              <text x="358" y="94" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace"
+                font-size="11" font-weight="600">commit 8f3a1c2</text>
+              <text x="358" y="108" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace"
+                font-size="9">branch: feature</text>
+
+              <rect x="308" y="180" width="100" height="32" rx="6" fill="var(--surface)" stroke="var(--line-strong)"
+                stroke-width="1.5" />
+              <text x="358" y="200" text-anchor="middle" fill="var(--pink)" font-family="JetBrains Mono, monospace"
+                font-size="10.5" font-weight="600">tree 7c19e4a</text>
+            </g>
+          </svg>
           <div class="stage-term">
             <span class="prompt">$</span>
             <span id="heroTyped">minigit log --graph</span>
@@ -101,7 +175,9 @@
         <div class="mod-card mod-objects">
           <div class="mod-tag">objects.py</div>
           <h3>Blob, Tree &amp; Commit</h3>
-          <p>Hashes raw bytes with Git headers, compresses with zlib, and writes to <code>.minigit/objects/xx/yyyy</code>.</p>
+          <p>Hashes raw bytes with Git headers, compresses with zlib, and writes to
+            <code>.minigit/objects/xx/yyyy</code>.
+          </p>
         </div>
         <div class="mod-card mod-index">
           <div class="mod-tag">index.py</div>
@@ -121,13 +197,58 @@
       </div>
 
       <!-- Interactive Architecture Tracer -->
-      <section id="architecture" class="arch-section">
+      <section id="architecture" class="arch-section" hidden>
         <div class="section-head">
           <div>
             <div class="eyebrow">System Architecture</div>
             <h2>Four layers, end to end.</h2>
           </div>
-          <p class="muted">Pick any command or click a node to trace how it flows from CLI / HTTP down to <code>.minigit/</code> on disk.</p>
+          <p class="muted">Pick any command or click a node to trace how it flows from CLI / HTTP down to
+            <code>.minigit/</code> on disk.
+          </p>
+        </div>
+
+        <!-- Isometric Layered Diamond-on-Disc Stack -->
+        <div class="panel" style="margin-bottom:20px;padding:16px 20px;background:var(--bg)">
+          <svg viewBox="0 0 820 260" style="width:100%;max-height:240px;display:block;margin:0 auto" role="img" aria-label="Layered isometric architecture stack">
+            <line x1="410" y1="54" x2="410" y2="232" stroke="var(--line-strong)" stroke-width="1.4" stroke-dasharray="4 4" />
+
+            <!-- Layer 4 (Bottom): .minigit/ Storage -->
+            <g>
+              <path d="M270 198 L410 238 L550 198 L550 210 L410 250 L270 210 Z" fill="#16161c" stroke="var(--line-strong)" stroke-width="1.2" />
+              <polygon points="410,158 550,198 410,238 270,198" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.4" />
+              <text x="410" y="202" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600">.minigit/ Disk</text>
+              <line x1="550" y1="198" x2="600" y2="198" stroke="var(--line-strong)" stroke-width="1.2" />
+              <text x="610" y="202" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="11">objects/ &bull; index &bull; refs/ &bull; HEAD</text>
+            </g>
+
+            <!-- Layer 3: Engine Modules -->
+            <g>
+              <path d="M270 152 L410 192 L550 152 L550 163 L410 203 L270 163 Z" fill="#0f2926" stroke="var(--pink)" stroke-width="1.1" />
+              <polygon points="410,112 550,152 410,192 270,152" fill="var(--surface)" stroke="var(--pink)" stroke-width="1.5" />
+              <text x="410" y="156" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600">Engine Modules</text>
+              <line x1="270" y1="152" x2="220" y2="152" stroke="var(--pink)" stroke-width="1.2" />
+              <text x="210" y="156" text-anchor="end" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="11">objects &bull; index &bull; refs &bull; diff</text>
+            </g>
+
+            <!-- Layer 2: Repository Core -->
+            <g>
+              <path d="M270 106 L410 146 L550 106 L550 117 L410 157 L270 117 Z" fill="#2b1e0a" stroke="var(--amber)" stroke-width="1.1" />
+              <polygon points="410,66 550,106 410,146 270,106" fill="var(--surface)" stroke="var(--amber)" stroke-width="1.5" />
+              <text x="410" y="110" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600">Repository</text>
+              <line x1="550" y1="106" x2="600" y2="106" stroke="var(--amber)" stroke-width="1.2" />
+              <text x="610" y="110" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="11">repo.py (orchestration)</text>
+            </g>
+
+            <!-- Layer 1 (Top): CLI & FastAPI -->
+            <g>
+              <path d="M270 60 L410 100 L550 60 L550 71 L410 111 L270 71 Z" fill="#35111d" stroke="var(--accent)" stroke-width="1.1" />
+              <polygon points="410,20 550,60 410,100 270,60" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.6" />
+              <text x="410" y="64" text-anchor="middle" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600">CLI &amp; FastAPI</text>
+              <line x1="270" y1="60" x2="220" y2="60" stroke="var(--accent)" stroke-width="1.2" />
+              <text x="210" y="64" text-anchor="end" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="11">cli.py &bull; server/app.py</text>
+            </g>
+          </svg>
         </div>
 
         <div class="arch-panel">
@@ -154,7 +275,8 @@
             <div>
               <div class="arch-kicker" id="archKicker">OVERVIEW</div>
               <h3 id="archTitle">Complete Python MiniGit Pipeline</h3>
-              <p class="muted" id="archLead">Select a command above or click any box in the diagram to inspect its exact call path and disk I/O.</p>
+              <p class="muted" id="archLead">Select a command above or click any box in the diagram to inspect its exact
+                call path and disk I/O.</p>
               <ol class="arch-steps" id="archSteps"></ol>
             </div>
             <dl class="arch-facts" id="archFacts"></dl>
@@ -163,13 +285,15 @@
       </section>
 
       <!-- Interactive Split-Pane CLI Sandbox -->
-      <section id="sandbox" class="arch-section" style="margin-top:48px">
+      <section id="sandbox" class="arch-section" hidden>
         <div class="section-head">
           <div>
             <div class="eyebrow">Live Sandbox</div>
             <h2>Run MiniGit in your browser.</h2>
           </div>
-          <p class="muted">Every command hits the real Python engine on <code>hello-minigit</code> and updates <code>.minigit/</code> live on the right.</p>
+          <p class="muted">Every command hits the real Python engine on <code>hello-minigit</code> and updates
+            <code>.minigit/</code> live on the right.
+          </p>
         </div>
 
         <div class="sandbox-grid">
@@ -185,7 +309,8 @@
             </div>
             <div class="sandbox-log" id="sandboxLog">
               <div class="log-entry">
-                <div class="log-out">Connected to <strong>hello-minigit</strong>. Type a command or click a chip above.</div>
+                <div class="log-out">Connected to <strong>hello-minigit</strong>. Type a command or click a chip above.
+                </div>
               </div>
             </div>
             <form class="sandbox-input-row" id="sandboxForm">
@@ -231,14 +356,46 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td><code>minigit init</code></td><td>Initialize empty repository &amp; unborn <code>main</code></td><td><code>objects/</code>, <code>refs/heads/</code>, <code>HEAD</code></td></tr>
-              <tr><td><code>minigit add &lt;paths&gt;</code></td><td>Hash files as zlib blobs and stage them</td><td><code>objects/</code>, <code>index</code></td></tr>
-              <tr><td><code>minigit commit -m &quot;msg&quot;</code></td><td>Build binary trees, write commit, advance branch</td><td><code>objects/</code>, <code>refs/heads/*</code></td></tr>
-              <tr><td><code>minigit status</code></td><td>Compare working tree, index, and <code>HEAD</code></td><td>read-only</td></tr>
-              <tr><td><code>minigit log</code></td><td>Walk parent commit chain from <code>HEAD</code></td><td>read-only</td></tr>
-              <tr><td><code>minigit branch [name]</code></td><td>List or create branch pointers</td><td><code>refs/heads/*</code></td></tr>
-              <tr><td><code>minigit checkout [-b] &lt;ref&gt;</code></td><td>Switch branches and materialize tree on disk</td><td><code>HEAD</code>, <code>index</code>, worktree</td></tr>
-              <tr><td><code>minigit cat-file -p &lt;oid&gt;</code></td><td>Inspect raw decompressed blob, tree, or commit</td><td><code>objects/</code> (read-only)</td></tr>
+              <tr>
+                <td><code>minigit init</code></td>
+                <td>Initialize empty repository &amp; unborn <code>main</code></td>
+                <td><code>objects/</code>, <code>refs/heads/</code>, <code>HEAD</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit add &lt;paths&gt;</code></td>
+                <td>Hash files as zlib blobs and stage them</td>
+                <td><code>objects/</code>, <code>index</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit commit -m &quot;msg&quot;</code></td>
+                <td>Build binary trees, write commit, advance branch</td>
+                <td><code>objects/</code>, <code>refs/heads/*</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit status</code></td>
+                <td>Compare working tree, index, and <code>HEAD</code></td>
+                <td>read-only</td>
+              </tr>
+              <tr>
+                <td><code>minigit log</code></td>
+                <td>Walk parent commit chain from <code>HEAD</code></td>
+                <td>read-only</td>
+              </tr>
+              <tr>
+                <td><code>minigit branch [name]</code></td>
+                <td>List or create branch pointers</td>
+                <td><code>refs/heads/*</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit checkout [-b] &lt;ref&gt;</code></td>
+                <td>Switch branches and materialize tree on disk</td>
+                <td><code>HEAD</code>, <code>index</code>, worktree</td>
+              </tr>
+              <tr>
+                <td><code>minigit cat-file -p &lt;oid&gt;</code></td>
+                <td>Inspect raw decompressed blob, tree, or commit</td>
+                <td><code>objects/</code> (read-only)</td>
+              </tr>
             </tbody>
           </table>
         </div>
