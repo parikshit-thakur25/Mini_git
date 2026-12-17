@@ -116,12 +116,9 @@ function initHeroCanvas() {
     const cosT = Math.cos(tilt);
     const sinT = Math.sin(tilt);
 
-    const palette = [
-      isLight ? "#71717a" : "#52525b", // working file
-      "#c98a32",                        // staged
-      "#d94668",                        // main commit
-      "#4ea89e",                        // feature branch
-    ];
+    const palette = isLight
+      ? ["#3f3f46", "#b45309", "#be123c", "#0f766e"]
+      : ["#52525b", "#c98a32", "#d94668", "#4ea89e"];
 
     const projected = [];
     for (const p of points) {
@@ -141,7 +138,8 @@ function initHeroCanvas() {
     projected.sort((a, b) => a.fz - b.fz);
 
     for (const pt of projected) {
-      const alpha = Math.max(0.18, Math.min(0.95, (pt.fz + 1.2) * 0.45));
+      const minAlpha = isLight ? 0.42 : 0.2;
+      const alpha = Math.max(minAlpha, Math.min(0.95, (pt.fz + 1.2) * 0.45));
       const size = pt.fz > 0.3 ? 2.4 : 1.7;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = palette[pt.kind];
