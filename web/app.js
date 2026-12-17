@@ -1039,3 +1039,106 @@ if (ghImportBtn) {
     });
   });
 }
+
+// ---------------------------------------------------------------------------
+// Live Geometric Crystal Vector Background
+// ---------------------------------------------------------------------------
+
+function initCrystalBg() {
+  const canvas = $("bgCrystals");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  const COLS = 9;
+  const ROWS = 6;
+  let nodes = [];
+  let w = 0;
+  let h = 0;
+
+  function buildMesh() {
+    const dpr = window.devicePixelRatio || 1;
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    nodes = [];
+    for (let r = 0; r <= ROWS; r++) {
+      for (let c = 0; c <= COLS; c++) {
+        const bx = (c / COLS) * w;
+        const by = (r / ROWS) * h;
+        const edge = r === 0 || r === ROWS || c === 0 || c === COLS;
+        nodes.push({
+          bx,
+          by,
+          x: bx,
+          y: by,
+          ox: edge ? 0 : (Math.random() - 0.5) * (w / COLS) * 0.55,
+          oy: edge ? 0 : (Math.random() - 0.5) * (h / ROWS) * 0.55,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.006 + Math.random() * 0.008,
+          tint: (r + c) % 3,
+        });
+      }
+    }
+  }
+
+  buildMesh();
+  window.addEventListener("resize", buildMesh);
+
+  let t = 0;
+  function render() {
+    ctx.clearRect(0, 0, w, h);
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+
+    for (const n of nodes) {
+      n.x = n.bx + n.ox + Math.sin(t * n.speed + n.phase) * (n.ox ? 10 : 0);
+      n.y = n.by + n.oy + Math.cos(t * n.speed + n.phase) * (n.oy ? 10 : 0);
+    }
+
+    const stride = COLS + 1;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const i = r * stride + c;
+        const p1 = nodes[i];
+        const p2 = nodes[i + 1];
+        const p3 = nodes[i + stride];
+        const p4 = nodes[i + stride + 1];
+
+        const tris = (r + c) % 2 === 0 ? [[p1, p2, p3], [p2, p4, p3]] : [[p1, p2, p4], [p1, p4, p3]];
+        tris.forEach((tri, idx) => {
+          const shimmer = 0.5 + 0.5 * Math.sin(t * 0.012 + (r * 0.7 + c * 0.5 + idx));
+          ctx.beginPath();
+          ctx.moveTo(tri[0].x, tri[0].y);
+          ctx.lineTo(tri[1].x, tri[1].y);
+          ctx.lineTo(tri[2].x, tri[2].y);
+          ctx.closePath();
+
+          if (isLight) {
+            ctx.fillStyle =
+              (r + c + idx) % 2 === 0
+                ? `rgba(126, 34, 206, ${0.025 + shimmer * 0.03})`
+                : `rgba(217, 70, 104, ${0.02 + shimmer * 0.025})`;
+            ctx.strokeStyle = `rgba(15, 23, 42, 0.055)`;
+          } else {
+            ctx.fillStyle =
+              (r + c + idx) % 2 === 0
+                ? `rgba(88, 28, 135, ${0.04 + shimmer * 0.07})`
+                : `rgba(217, 70, 104, ${0.025 + shimmer * 0.045})`;
+            ctx.strokeStyle = `rgba(167, 139, 250, ${0.07 + shimmer * 0.05})`;
+          }
+          ctx.lineWidth = 0.8;
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+    }
+
+    t++;
+    requestAnimationFrame(render);
+  }
+  render();
+}
+
+initCrystalBg();

@@ -70,13 +70,6 @@
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image:
-    radial-gradient(680px circle at 18% 16%, rgba(109, 40, 217, 0.24), transparent 62%),
-    radial-gradient(600px circle at 82% 24%, rgba(217, 70, 104, 0.16), transparent 62%),
-    radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
-  background-size: 120% 120%, 120% 120%, 28px 28px;
-  background-attachment: fixed;
-  animation: ambientDrift 18s ease-in-out infinite alternate;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -86,21 +79,15 @@ body {
 
 :root[data-theme="light"] body {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(680px circle at 18% 16%, rgba(126, 34, 206, 0.09), transparent 62%),
-    radial-gradient(600px circle at 82% 24%, rgba(217, 70, 104, 0.08), transparent 62%),
-    radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
-  background-size: 120% 120%, 120% 120%, 28px 28px;
 }
 
-@keyframes ambientDrift {
-  0% {
-    background-position: 0% 0%, 100% 0%, 0 0;
-  }
-
-  100% {
-    background-position: 8% 6%, 92% 8%, 0 0;
-  }
+#bgCrystals {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -1;
+  pointer-events: none;
 }
 
 code,
@@ -162,7 +149,9 @@ a {
   text-decoration: underline;
 }
 
-[hidden] { display: none !important; }
+[hidden] {
+  display: none !important;
+}
 
 .nav-link {
   color: var(--muted);
