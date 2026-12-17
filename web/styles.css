@@ -1589,8 +1589,15 @@ h3 {
 }
 
 @keyframes gentleBounce {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, 4px); }
+
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+  }
+
+  50% {
+    transform: translate(-50%, 4px);
+  }
 }
 
 /* Minimal Scroll Reminder (Overview only, pinned at bottom center) */
@@ -1621,8 +1628,15 @@ h3 {
 }
 
 @keyframes gentleBounce {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, 4px); }
+
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+  }
+
+  50% {
+    transform: translate(-50%, 4px);
+  }
 }
 
 /* Hinged Obtuse-Angle Screen Turn (115deg corner pivot) */
@@ -1656,4 +1670,62 @@ h3 {
     opacity: 1;
     transform: rotate(0deg);
   }
+}
+
+/* Continuous Scroll-Driven Hinged Obtuse-Angle Pivot */
+.pivot-stage {
+  height: 300vh;
+  position: relative;
+}
+
+.pivot-viewport {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.pivot-screen {
+  position: absolute;
+  inset: 0;
+  padding-top: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.94);
+  transform-origin: bottom left;
+  will-change: transform;
+}
+
+:root[data-theme="light"] .pivot-screen {
+  background: rgba(250, 250, 250, 0.96);
+}
+
+.pivot-screen-1 {
+  z-index: 1;
+}
+
+.pivot-screen-2 {
+  z-index: 2;
+  transform: rotate(125deg);
+  box-shadow: -30px -30px 80px rgba(0, 0, 0, 0.85);
+}
+
+.pivot-screen-3 {
+  z-index: 3;
+  transform: rotate(125deg);
+  box-shadow: -30px -30px 80px rgba(0, 0, 0, 0.85);
+}
+
+.pivot-screen > .container {
+  width: 100%;
+  padding-top: 8px;
+  padding-bottom: 16px;
+}
+
+.pivot-screen .hero-grid {
+  min-height: auto;
+  padding: 0;
+  margin-bottom: 0;
 }

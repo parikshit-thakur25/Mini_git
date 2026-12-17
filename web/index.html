@@ -68,7 +68,10 @@
     <!-- LANDING / OVERVIEW + ARCHITECTURE VIEW                    -->
     <!-- ========================================================= -->
     <section id="view-home">
-      <div class="hero-grid" id="heroSection">
+      <div class="pivot-stage" id="pivotStage">
+        <div class="pivot-viewport">
+          <div class="pivot-screen pivot-screen-1" id="heroSection">
+            <div class="container hero-grid">
         <div class="hero-copy">
           <h1>Git internals,<br><span class="dim">visible from disk to browser.</span></h1>
           <p class="hero-sub">
@@ -102,10 +105,13 @@
           </div>
         </div>
       </div>
-      <a href="#/architecture" class="scroll-cue" id="cue-arch">scroll &darr;</a>
+            </div>
+            <a href="#/architecture" class="scroll-cue" id="cue-arch">scroll &darr;</a>
+          </div>
 
-      <!-- Interactive Architecture Tracer -->
-      <section id="architecture" class="arch-section" hidden>
+          <!-- Interactive Architecture Tracer (Screen 2) -->
+          <section id="architecture" class="pivot-screen pivot-screen-2">
+            <div class="container">
         <div class="section-head" style="margin-bottom:10px">
           <div>
             <div class="eyebrow" style="margin-bottom:4px">System Architecture</div>
@@ -183,10 +189,12 @@
           </div>
         </div>
         </div>
-      </section>
+            </div>
+          </section>
 
-      <!-- Interactive Split-Pane CLI Sandbox -->
-      <section id="sandbox" class="arch-section" hidden>
+          <!-- Interactive Split-Pane CLI Sandbox (Screen 3) -->
+          <section id="sandbox" class="pivot-screen pivot-screen-3">
+            <div class="container">
         <div class="section-head">
           <div>
             <div class="eyebrow">Live Sandbox</div>
@@ -231,7 +239,10 @@
             <div class="viz-body" id="vizBody"></div>
           </div>
         </div>
-      </section>
+            </div>
+          </section>
+        </div>
+      </div>
     </section>
 
     <!-- ========================================================= -->

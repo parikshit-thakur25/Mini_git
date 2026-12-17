@@ -382,6 +382,43 @@ function applyTrace(key) {
 let lastNavKey = "overview";
 const NAV_ORDER = ["overview", "architecture", "sandbox"];
 
+function updatePivotScroll() {
+  const stage = $("pivotStage");
+  const arch = $("architecture");
+  const sandbox = $("sandbox");
+  if (!stage || !arch || !sandbox || $("view-home").hidden) return;
+
+  const rect = stage.getBoundingClientRect();
+  const totalScroll = Math.max(1, stage.offsetHeight - window.innerHeight);
+  const progress = Math.min(Math.max(-rect.top / totalScroll, 0), 1);
+
+  const p1 = Math.min(progress / 0.5, 1);
+  const p2 = Math.max((progress - 0.5) / 0.5, 0);
+
+  arch.style.transform = `rotate(${125 * (1 - p1)}deg)`;
+  sandbox.style.transform = `rotate(${125 * (1 - p2)}deg)`;
+
+  const activeKey = progress < 0.25 ? "overview" : progress < 0.75 ? "architecture" : "sandbox";
+  document.querySelectorAll(".nav-link").forEach((a) => {
+    a.classList.toggle("active", a.dataset.nav === activeKey);
+  });
+  if ($("cue-arch")) {
+    $("cue-arch").style.opacity = progress < 0.08 ? "0.85" : "0";
+    $("cue-arch").style.pointerEvents = progress < 0.08 ? "auto" : "none";
+  }
+}
+
+window.addEventListener("scroll", updatePivotScroll, { passive: true });
+window.addEventListener("resize", updatePivotScroll);
+
+function scrollToPivotScreen(navKey) {
+  const stage = $("pivotStage");
+  if (!stage) return;
+  const totalScroll = Math.max(1, stage.offsetHeight - window.innerHeight);
+  const ratio = navKey === "overview" ? 0 : navKey === "architecture" ? 0.5 : 1;
+  window.scrollTo({ top: ratio * totalScroll, behavior: "smooth" });
+}
+
 async function handleRoute() {
   const raw = location.hash.replace(/^#\/?/, "");
 
@@ -395,30 +432,8 @@ async function handleRoute() {
     $("topbar-repo-name").hidden = true;
 
     const navKey = raw || "overview";
-    document.querySelector(`.nav-link[data-nav="${navKey}"]`)?.classList.add("active");
-
-    const sections = {
-      overview: $("heroSection"),
-      architecture: $("architecture"),
-      sandbox: $("sandbox"),
-    };
-
-    const prevIdx = NAV_ORDER.indexOf(lastNavKey);
-    const nextIdx = NAV_ORDER.indexOf(navKey);
-    const animClass = nextIdx >= prevIdx ? "slide-up" : "slide-down";
-
-    for (const [k, el] of Object.entries(sections)) {
-      if (!el) continue;
-      el.hidden = k !== navKey;
-      el.classList.remove("slide-up", "slide-down");
-      if (k === navKey && navKey !== lastNavKey) {
-        void el.offsetWidth;
-        el.classList.add(animClass);
-      }
-    }
-    if ($("cue-arch")) $("cue-arch").hidden = navKey !== "overview";
-    lastNavKey = navKey;
-    window.scrollTo({ top: 0, behavior: "instant" });
+    scrollToPivotScreen(navKey);
+    updatePivotScroll();
     return;
   }
 
@@ -1266,35 +1281,4 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// Wheel Scroll Navigation between Overview -> Architecture -> Sandbox
-// ---------------------------------------------------------------------------
-
-let lastScrollNav = 0;
-window.addEventListener(
-  "wheel",
-  (e) => {
-    if (!$("modal-backdrop").hidden || $("view-home").hidden) return;
-    if (Math.abs(e.deltaY) < 28) return;
-
-    const now = Date.now();
-    if (now - lastScrollNav < 750) return;
-
-    const routes = ["#/", "#/architecture", "#/sandbox"];
-    const curHash = location.hash || "#/";
-    const idx = routes.indexOf(curHash);
-    if (idx === -1) return;
-
-    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 12;
-    const atTop = window.scrollY <= 12;
-
-    if (e.deltaY > 0 && atBottom && idx < routes.length - 1) {
-      lastScrollNav = now;
-      setHash(routes[idx + 1]);
-    } else if (e.deltaY < 0 && atTop && idx > 0) {
-      lastScrollNav = now;
-      setHash(routes[idx - 1]);
-    }
-  },
-  { passive: true }
-);
+// (Continuous scroll-driven pivot is handled by updatePivotScroll)
