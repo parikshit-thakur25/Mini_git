@@ -1216,9 +1216,11 @@ h3 {
 .sandbox-term {
   display: flex;
   flex-direction: column;
-  height: 390px;
+  height: calc(100vh - 220px);
+  min-height: 460px;
+  max-height: 620px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line-strong);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -1303,9 +1305,11 @@ h3 {
 .sandbox-viz {
   display: flex;
   flex-direction: column;
-  height: 390px;
+  height: calc(100vh - 220px);
+  min-height: 460px;
+  max-height: 620px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line-strong);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
