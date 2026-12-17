@@ -1629,16 +1629,31 @@ h3 {
 .slide-up {
   animation: pageSlideUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
 .slide-down {
   animation: pageSlideDown 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes pageSlideUp {
-  from { opacity: 0; transform: translateY(34px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(34px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pageSlideDown {
-  from { opacity: 0; transform: translateY(-34px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-34px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
