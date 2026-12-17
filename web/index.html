@@ -8,14 +8,16 @@
   <script>
     (function () {
       var t = null;
-      try { t = localStorage.getItem("minigit-theme"); } catch (e) {}
+      try { t = localStorage.getItem("minigit-theme"); } catch (e) { }
       if (!t) t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 
@@ -24,7 +26,8 @@
     <div class="topbar-inner">
       <div class="topbar-left">
         <a href="#/" class="brand" id="home-btn">
-          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
             <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
             <path d="M8 15V9l4 4 4-4v6"></path>
           </svg>
@@ -39,11 +42,15 @@
         <a href="#/architecture" class="nav-link" data-nav="architecture">Architecture</a>
         <a href="#/sandbox" class="nav-link" data-nav="sandbox">Sandbox</a>
         <a href="#/repos" class="nav-link" data-nav="repos">Repositories</a>
-        <a href="https://github.com/parikshit-thakur25/Mini_git" target="_blank" rel="noopener noreferrer" class="nav-link">GitHub</a>
+        <a href="https://github.com/parikshit-thakur25/Mini_git" target="_blank" rel="noopener noreferrer"
+          class="nav-link">GitHub</a>
         <button class="icon-btn" id="theme-toggle" title="Toggle light/dark theme" aria-label="Toggle theme">
-          <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2">
             <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+            <path
+              d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41">
+            </path>
           </svg>
         </button>
       </nav>
@@ -67,6 +74,12 @@
             <a href="/api/download/macos" class="btn btn-rose-sm" download>Download for macOS</a>
             <a href="/api/download/windows" class="btn btn-rose-sm" download>Download for Windows</a>
           </div>
+          <ul class="hero-facts">
+            <li>Pure Python 3</li>
+            <li>SHA-1 + zlib</li>
+            <li>Live .minigit X-Ray</li>
+            <li>macOS &amp; Windows CLI</li>
+          </ul>
         </div>
 
         <div class="stage-panel">
@@ -90,6 +103,31 @@
         </div>
       </div>
 
+      <!-- 4-Module Core Strip -->
+      <div class="modules-strip">
+        <div class="mod-card mod-objects">
+          <div class="mod-tag">objects.py</div>
+          <h3>Blob, Tree &amp; Commit</h3>
+          <p>Hashes raw bytes with Git headers, compresses with zlib, and writes to
+            <code>.minigit/objects/xx/yyyy</code>.</p>
+        </div>
+        <div class="mod-card mod-index">
+          <div class="mod-tag">index.py</div>
+          <h3>Staging Index</h3>
+          <p>Tracks relative paths, blob OIDs, file modes, and nanosecond mtimes in <code>.minigit/index</code>.</p>
+        </div>
+        <div class="mod-card mod-refs">
+          <div class="mod-tag">refs.py</div>
+          <h3>HEAD &amp; Branches</h3>
+          <p>Resolves symbolic refs (<code>refs/heads/main</code>), detached HEADs, and short SHA-1 prefixes.</p>
+        </div>
+        <div class="mod-card mod-diff">
+          <div class="mod-tag">diff.py</div>
+          <h3>Unified Diffs</h3>
+          <p>Compares parent and child trees, detects binary blobs, and emits hunk-based unified patches.</p>
+        </div>
+      </div>
+
       <!-- Interactive Architecture Tracer -->
       <section id="architecture" class="arch-section">
         <div class="section-head">
@@ -97,7 +135,8 @@
             <div class="eyebrow">System Architecture</div>
             <h2>Four layers, end to end.</h2>
           </div>
-          <p class="muted">Pick any command or click a node to trace how it flows from CLI / HTTP down to <code>.minigit/</code> on disk.</p>
+          <p class="muted">Pick any command or click a node to trace how it flows from CLI / HTTP down to
+            <code>.minigit/</code> on disk.</p>
         </div>
 
         <div class="arch-panel">
@@ -124,7 +163,8 @@
             <div>
               <div class="arch-kicker" id="archKicker">OVERVIEW</div>
               <h3 id="archTitle">Complete Python MiniGit Pipeline</h3>
-              <p class="muted" id="archLead">Select a command above or click any box in the diagram to inspect its exact call path and disk I/O.</p>
+              <p class="muted" id="archLead">Select a command above or click any box in the diagram to inspect its exact
+                call path and disk I/O.</p>
               <ol class="arch-steps" id="archSteps"></ol>
             </div>
             <dl class="arch-facts" id="archFacts"></dl>
@@ -139,7 +179,8 @@
             <div class="eyebrow">Live Sandbox</div>
             <h2>Run MiniGit in your browser.</h2>
           </div>
-          <p class="muted">Every command hits the real Python engine on <code>hello-minigit</code> and updates <code>.minigit/</code> live on the right.</p>
+          <p class="muted">Every command hits the real Python engine on <code>hello-minigit</code> and updates
+            <code>.minigit/</code> live on the right.</p>
         </div>
 
         <div class="sandbox-grid">
@@ -155,7 +196,8 @@
             </div>
             <div class="sandbox-log" id="sandboxLog">
               <div class="log-entry">
-                <div class="log-out">Connected to <strong>hello-minigit</strong>. Type a command or click a chip above.</div>
+                <div class="log-out">Connected to <strong>hello-minigit</strong>. Type a command or click a chip above.
+                </div>
               </div>
             </div>
             <form class="sandbox-input-row" id="sandboxForm">
@@ -174,6 +216,75 @@
             </div>
             <div class="viz-body" id="vizBody"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- Commands Reference & CLI Quickstart -->
+      <section class="arch-section" style="margin-top:48px">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">CLI Reference</div>
+            <h2>Core Commands &amp; Quickstart</h2>
+          </div>
+          <p class="muted">Clone from GitHub and run MiniGit locally on macOS, Windows, or Linux.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <strong>Quickstart (Python 3.10+)</strong>
+            <code class="muted">git clone https://github.com/parikshit-thakur25/Mini_git.git</code>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Purpose</th>
+                <th>Touches in <code>.minigit/</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>minigit init</code></td>
+                <td>Initialize empty repository &amp; unborn <code>main</code></td>
+                <td><code>objects/</code>, <code>refs/heads/</code>, <code>HEAD</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit add &lt;paths&gt;</code></td>
+                <td>Hash files as zlib blobs and stage them</td>
+                <td><code>objects/</code>, <code>index</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit commit -m &quot;msg&quot;</code></td>
+                <td>Build binary trees, write commit, advance branch</td>
+                <td><code>objects/</code>, <code>refs/heads/*</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit status</code></td>
+                <td>Compare working tree, index, and <code>HEAD</code></td>
+                <td>read-only</td>
+              </tr>
+              <tr>
+                <td><code>minigit log</code></td>
+                <td>Walk parent commit chain from <code>HEAD</code></td>
+                <td>read-only</td>
+              </tr>
+              <tr>
+                <td><code>minigit branch [name]</code></td>
+                <td>List or create branch pointers</td>
+                <td><code>refs/heads/*</code></td>
+              </tr>
+              <tr>
+                <td><code>minigit checkout [-b] &lt;ref&gt;</code></td>
+                <td>Switch branches and materialize tree on disk</td>
+                <td><code>HEAD</code>, <code>index</code>, worktree</td>
+              </tr>
+              <tr>
+                <td><code>minigit cat-file -p &lt;oid&gt;</code></td>
+                <td>Inspect raw decompressed blob, tree, or commit</td>
+                <td><code>objects/</code> (read-only)</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
     </section>
