@@ -1118,15 +1118,15 @@ function initCrystalBg() {
           if (isLight) {
             ctx.fillStyle =
               (r + c + idx) % 2 === 0
-                ? `rgba(126, 34, 206, ${0.025 + shimmer * 0.03})`
-                : `rgba(217, 70, 104, ${0.02 + shimmer * 0.025})`;
-            ctx.strokeStyle = `rgba(15, 23, 42, 0.055)`;
+                ? `rgba(217, 70, 104, ${0.025 + shimmer * 0.03})`
+                : `rgba(78, 168, 158, ${0.018 + shimmer * 0.022})`;
+            ctx.strokeStyle = `rgba(24, 24, 27, 0.06)`;
           } else {
             ctx.fillStyle =
               (r + c + idx) % 2 === 0
-                ? `rgba(88, 28, 135, ${0.04 + shimmer * 0.07})`
-                : `rgba(217, 70, 104, ${0.025 + shimmer * 0.045})`;
-            ctx.strokeStyle = `rgba(167, 139, 250, ${0.07 + shimmer * 0.05})`;
+                ? `rgba(136, 19, 55, ${0.05 + shimmer * 0.07})`
+                : `rgba(217, 70, 104, ${0.02 + shimmer * 0.045})`;
+            ctx.strokeStyle = `rgba(217, 70, 104, ${0.06 + shimmer * 0.05})`;
           }
           ctx.lineWidth = 0.8;
           ctx.fill();
