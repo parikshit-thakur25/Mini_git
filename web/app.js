@@ -372,12 +372,7 @@ function applyTrace(key) {
   });
 
   $("archKicker").textContent = t.kicker;
-  $("archTitle").textContent = t.title;
   $("archLead").textContent = t.lead;
-  $("archSteps").innerHTML = t.steps.map((s) => `<li>${esc(s)}</li>`).join("");
-  $("archFacts").innerHTML = Object.entries(t.facts)
-    .map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`)
-    .join("");
 }
 
 // ---------------------------------------------------------------------------
