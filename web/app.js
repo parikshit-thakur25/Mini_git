@@ -400,45 +400,43 @@ function applyTrace(key) {
 // Hash Router
 // ---------------------------------------------------------------------------
 
-let lastNavKey = "overview";
-const NAV_ORDER = ["overview", "architecture", "sandbox"];
+if ("scrollRestoration" in history) {
+  history.scrollRestoration = "manual";
+}
 
-function updatePivotScroll() {
-  const stage = $("pivotStage");
-  const arch = $("architecture");
-  const sandbox = $("sandbox");
-  if (!stage || !arch || !sandbox || $("view-home").hidden) return;
+function initScrollReveal() {
+  const els = document.querySelectorAll(".reveal");
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+        }
+      }
+    },
+    { threshold: 0.14 }
+  );
+  els.forEach((el) => io.observe(el));
+}
 
-  const rect = stage.getBoundingClientRect();
-  const totalScroll = Math.max(1, stage.offsetHeight - window.innerHeight);
-  const progress = Math.min(Math.max(-rect.top / totalScroll, 0), 1);
+function updateScrollSpy() {
+  if ($("view-home").hidden) return;
+  const y = window.scrollY;
+  if ($("cue-arch")) {
+    $("cue-arch").classList.toggle("is-hidden", y > 40);
+  }
 
-  const p1 = Math.min(progress / 0.5, 1);
-  const p2 = Math.max((progress - 0.5) / 0.5, 0);
+  const archTop = $("architecture")?.offsetTop ?? 99999;
+  const sandboxTop = $("sandbox")?.offsetTop ?? 99999;
+  const activeKey = y >= sandboxTop - 260 ? "sandbox" : y >= archTop - 260 ? "architecture" : "overview";
 
-  arch.style.transform = `rotate(${125 * (1 - p1)}deg)`;
-  sandbox.style.transform = `rotate(${125 * (1 - p2)}deg)`;
-
-  const activeKey = progress < 0.25 ? "overview" : progress < 0.75 ? "architecture" : "sandbox";
   document.querySelectorAll(".nav-link").forEach((a) => {
     a.classList.toggle("active", a.dataset.nav === activeKey);
   });
-  if ($("cue-arch")) {
-    $("cue-arch").style.opacity = progress < 0.08 ? "0.85" : "0";
-    $("cue-arch").style.pointerEvents = progress < 0.08 ? "auto" : "none";
-  }
 }
 
-window.addEventListener("scroll", updatePivotScroll, { passive: true });
-window.addEventListener("resize", updatePivotScroll);
-
-function scrollToPivotScreen(navKey) {
-  const stage = $("pivotStage");
-  if (!stage) return;
-  const totalScroll = Math.max(1, stage.offsetHeight - window.innerHeight);
-  const ratio = navKey === "overview" ? 0 : navKey === "architecture" ? 0.5 : 1;
-  window.scrollTo({ top: ratio * totalScroll, behavior: "smooth" });
-}
+window.addEventListener("scroll", updateScrollSpy, { passive: true });
+initScrollReveal();
 
 async function handleRoute() {
   const raw = location.hash.replace(/^#\/?/, "");
@@ -453,8 +451,14 @@ async function handleRoute() {
     $("topbar-repo-name").hidden = true;
 
     const navKey = raw || "overview";
-    scrollToPivotScreen(navKey);
-    updatePivotScroll();
+    if (navKey === "overview") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (navKey === "architecture") {
+      $("architecture")?.scrollIntoView({ behavior: "smooth" });
+    } else if (navKey === "sandbox") {
+      $("sandbox")?.scrollIntoView({ behavior: "smooth" });
+    }
+    updateScrollSpy();
     return;
   }
 
