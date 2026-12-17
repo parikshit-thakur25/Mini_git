@@ -333,7 +333,7 @@ function renderArchitectureSvg() {
   for (const n of ARCH_NODES) {
     html += `
       <g class="arch-node" data-node="${n.id}">
-        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="var(--surface)" stroke="${n.color}" stroke-width="1.6" />
+        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="var(--surface)" stroke="${n.color}" stroke-width="2.4" />
         <text x="${n.x + 14}" y="${n.y + 22}" fill="var(--text)" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600">${n.title}</text>
         <text x="${n.x + 14}" y="${n.y + 39}" fill="var(--muted)" font-family="Space Grotesk, sans-serif" font-size="11.5">${n.sub}</text>
       </g>`;

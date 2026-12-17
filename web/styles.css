@@ -619,7 +619,7 @@ h3 {
 
 .arch-panel {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line-strong);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -674,12 +674,10 @@ h3 {
 .arch-svg-wrap {
   padding: 14px 16px;
   background: var(--bg);
-  overflow-x: auto;
 }
 
 #archSvg {
   width: 100%;
-  min-width: 720px;
   height: auto;
   display: block;
 }
