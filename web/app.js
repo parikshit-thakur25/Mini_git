@@ -64,14 +64,31 @@ function initHeroCanvas() {
   const ctx = canvas.getContext("2d");
 
   const frames = [
-    { cmd: "minigit add src/main.py README.md", out: "staged 2 files -> .minigit/index (sha1)" },
+    { cmd: "minigit add src/main.py README.md", out: "staged 2 blobs -> .minigit/index (sha1)" },
     { cmd: 'minigit commit -m "initial commit"', out: "[a1c4e09] initial commit (tree 4b825dc)" },
     { cmd: "minigit checkout -b feature/docs", out: "Switched to a new branch 'feature/docs'" },
     { cmd: 'minigit commit -m "docs: add usage"', out: "[8f3a1c2] docs: add usage (parent a1c4e09)" },
   ];
 
+  // Fibonacci sphere of 360 Merkle-object nodes
+  const N = 360;
+  const points = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const theta = golden * i;
+    points.push({
+      x: Math.cos(theta) * r,
+      y,
+      z: Math.sin(theta) * r,
+      kind: i % 11 === 0 ? 3 : i % 5 === 0 ? 1 : i % 3 === 0 ? 2 : 0,
+    });
+  }
+
   let step = 0;
   let tick = 0;
+  let angle = 0;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -90,64 +107,53 @@ function initHeroCanvas() {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle grid
-    ctx.strokeStyle = isLight ? "rgba(15,23,42,0.05)" : "rgba(148,163,184,0.06)";
-    ctx.lineWidth = 1;
-    for (let x = 24; x < w; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    for (let y = 24; y < h; y += 32) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    const cx = w * 0.44;
+    const cy = h * 0.5;
+    const radius = Math.min(w, h) * 0.34;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const tilt = 0.32;
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+
+    const palette = [
+      isLight ? "#71717a" : "#71717a", // working file
+      "#f59e0b",                        // staged
+      "#f43f5e",                        // main commit
+      "#2dd4bf",                        // feature branch
+    ];
+
+    const projected = [];
+    for (const p of points) {
+      const rx = p.x * cosA - p.z * sinA;
+      const rz = p.x * sinA + p.z * cosA;
+      const ry = p.y * cosT - rz * sinT;
+      const fz = p.y * sinT + rz * cosT;
+      const scale = 1.6 / (2.6 - fz);
+      projected.push({
+        sx: cx + rx * radius * scale,
+        sy: cy + ry * radius * scale,
+        fz,
+        kind: p.kind,
+      });
     }
 
-    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.08);
-    const yMain = h * 0.62;
-    const yFeat = h * 0.3;
+    projected.sort((a, b) => a.fz - b.fz);
 
-    // Edges
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#f43f5e";
-    ctx.beginPath();
-    ctx.moveTo(w * 0.16, yMain);
-    ctx.lineTo(w * 0.44, yMain);
-    if (step >= 1) {
-      ctx.lineTo(w * 0.68, yMain);
-    }
-    ctx.stroke();
-
-    if (step >= 2) {
-      ctx.strokeStyle = "#2dd4bf";
+    for (const pt of projected) {
+      const alpha = Math.max(0.18, Math.min(0.95, (pt.fz + 1.2) * 0.45));
+      const size = pt.fz > 0.3 ? 2.4 : 1.7;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = palette[pt.kind];
       ctx.beginPath();
-      ctx.moveTo(w * 0.44, yMain);
-      ctx.bezierCurveTo(w * 0.55, yMain, w * 0.55, yFeat, w * 0.68, yFeat);
-      if (step >= 3) ctx.lineTo(w * 0.86, yFeat);
-      ctx.stroke();
-    }
-
-    function node(x, y, color, label, active) {
-      if (active) {
-        ctx.beginPath();
-        ctx.arc(x, y, 12 + pulse * 4, 0, Math.PI * 2);
-        ctx.fillStyle = color + "28";
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = color;
+      ctx.arc(pt.sx, pt.sy, size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = isLight ? "#0f172a" : "#cbd5e1";
-      ctx.font = '11px "JetBrains Mono", monospace';
-      ctx.fillText(label, x - 22, y + 22);
     }
+    ctx.globalAlpha = 1;
 
-    node(w * 0.16, yMain, "#a1a1aa", "worktree", step === 0);
-    node(w * 0.44, yMain, step === 0 ? "#f59e0b" : "#f43f5e", "a1c4e09", step <= 1);
-    if (step >= 1) node(w * 0.68, yMain, "#f43f5e", "5dab772 (main)", step === 1);
-    if (step >= 2) node(w * 0.68, yFeat, "#2dd4bf", "HEAD -> feat", step === 2);
-    if (step >= 3) node(w * 0.86, yFeat, "#2dd4bf", "8f3a1c2", step === 3);
-
+    angle += 0.0045;
     tick++;
-    if (tick % 160 === 0) {
+    if (tick % 170 === 0) {
       step = (step + 1) % frames.length;
       $("heroTyped").textContent = frames[step].cmd;
       $("heroOut").textContent = frames[step].out;

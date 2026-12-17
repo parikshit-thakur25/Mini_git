@@ -65,14 +65,14 @@
             binary trees, staging index, and unified diffs—paired with a live repository browser and object X-ray.
           </p>
           <div class="hero-cta">
-            <a href="#/repos" class="btn btn-primary">Explore Live Repos &rarr;</a>
-            <a href="#/architecture" class="btn btn-secondary">Trace Architecture</a>
+            <a href="#/sandbox" class="btn btn-primary">Run in Browser &darr;</a>
+            <a href="#/repos" class="btn btn-secondary">Explore Live Repos &rarr;</a>
           </div>
           <ul class="hero-facts">
-            <li>SHA-1 + zlib object store</li>
-            <li>Git-compatible binary trees</li>
-            <li>Color-coded unified diffs</li>
+            <li>Pure Python 3</li>
+            <li>SHA-1 + zlib</li>
             <li>Live .minigit X-Ray</li>
+            <li>macOS &amp; Windows CLI</li>
           </ul>
         </div>
 
@@ -204,6 +204,47 @@
               <button class="viz-tab" data-viz="refs">Refs / HEAD</button>
             </div>
             <div class="viz-body" id="vizBody"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download for macOS & Windows -->
+      <section id="download" class="arch-section" style="margin-top:48px">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Download CLI</div>
+            <h2>Get MiniGit on your machine.</h2>
+          </div>
+          <p class="muted">Zero-dependency pure-Python CLI bundle with OS launcher included.</p>
+        </div>
+
+        <div class="download-grid">
+          <div class="download-box">
+            <div class="dl-head">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94.99-3.08-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1.01 2.96 1.07.08 2.17-.52 2.84-1.33"/>
+              </svg>
+              <div>
+                <h3>macOS</h3>
+                <span class="muted">Apple Silicon &amp; Intel &bull; Python 3.10+</span>
+              </div>
+            </div>
+            <p class="muted">Includes <code>minigit/</code> engine and executable <code>minigit-cli</code> bash launcher.</p>
+            <a href="/api/download/macos" class="btn btn-rose" download>Download for macOS (.zip)</a>
+          </div>
+
+          <div class="download-box">
+            <div class="dl-head">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.2L21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/>
+              </svg>
+              <div>
+                <h3>Windows</h3>
+                <span class="muted">Windows 10 / 11 &bull; Python 3.10+</span>
+              </div>
+            </div>
+            <p class="muted">Includes <code>minigit/</code> engine and <code>minigit.bat</code> CMD / PowerShell launcher.</p>
+            <a href="/api/download/windows" class="btn btn-rose" download>Download for Windows (.zip)</a>
           </div>
         </div>
       </section>
