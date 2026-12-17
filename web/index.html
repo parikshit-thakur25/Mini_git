@@ -80,15 +80,51 @@
         <div class="stage-panel">
           <div class="stage-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="stage-title">minigit &bull; live commit DAG</span>
+            <span class="stage-title">minigit &bull; pipeline</span>
           </div>
-          <canvas id="heroCanvas"></canvas>
-          <div class="stage-legend">
-            <span><i class="dot dot-file"></i>working tree</span>
-            <span><i class="dot dot-stage"></i>staged</span>
-            <span><i class="dot dot-main"></i>main</span>
-            <span><i class="dot dot-feat"></i>feature</span>
-          </div>
+          <svg id="heroDiagram" viewBox="0 0 440 310" role="img" aria-label="MiniGit vertical layered flow">
+            <defs>
+              <marker id="arrowHead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="var(--muted)" />
+              </marker>
+              <marker id="arrowActive" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- Connectors -->
+            <line class="hd-edge" data-step="0" x1="220" y1="68" x2="220" y2="90" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
+            <line class="hd-edge" data-step="1" x1="220" y1="142" x2="220" y2="164" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
+            <line class="hd-edge" data-step="2" x1="220" y1="216" x2="220" y2="238" stroke="var(--line-strong)" stroke-width="1.8" marker-end="url(#arrowHead)" />
+
+            <!-- Layer 1: Working Tree -->
+            <g class="hd-node" data-step="0">
+              <polygon points="220,16 320,42 220,68 120,42" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="220" y="40" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Working Tree</text>
+              <text x="220" y="53" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">files on disk</text>
+            </g>
+
+            <!-- Layer 2: Staging Index -->
+            <g class="hd-node" data-step="1">
+              <polygon points="220,90 320,116 220,142 120,116" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="220" y="114" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Staging Index</text>
+              <text x="220" y="127" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">.minigit/index</text>
+            </g>
+
+            <!-- Layer 3: Object Store -->
+            <g class="hd-node" data-step="2">
+              <polygon points="220,164 320,190 220,216 120,190" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="220" y="188" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">Object Store</text>
+              <text x="220" y="201" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">SHA-1 + zlib</text>
+            </g>
+
+            <!-- Layer 4: Branch & HEAD -->
+            <g class="hd-node" data-step="3">
+              <polygon points="220,238 320,264 220,290 120,264" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.6" />
+              <text x="220" y="262" text-anchor="middle" fill="var(--text)" font-family="Space Grotesk, sans-serif" font-size="12" font-weight="600">HEAD &amp; Refs</text>
+              <text x="220" y="275" text-anchor="middle" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="9.5">refs/heads/main</text>
+            </g>
+          </svg>
           <div class="stage-term">
             <span class="prompt">$</span>
             <span id="heroTyped">minigit log --graph</span>
