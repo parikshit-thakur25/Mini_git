@@ -400,12 +400,16 @@ h3 {
 }
 
 .dots i {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--line-strong);
   display: block;
 }
+
+.dots i:nth-child(1) { background: #ff5f56; }
+.dots i:nth-child(2) { background: #ffbd2e; }
+.dots i:nth-child(3) { background: #27c93f; }
 
 .stage-title {
   font-family: var(--font-mono);
@@ -1688,7 +1692,7 @@ html {
   padding-bottom: 36px;
 }
 
-.hero-screen > .container {
+.hero-screen>.container {
   padding: 0;
 }
 
@@ -1706,7 +1710,7 @@ html {
   padding: 40px 0 36px;
 }
 
-.full-section > .container {
+.full-section>.container {
   padding: 0;
 }
 
