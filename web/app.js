@@ -1244,3 +1244,36 @@ document.addEventListener("keydown", (e) => {
     closeModal();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Wheel Scroll Navigation between Overview -> Architecture -> Sandbox
+// ---------------------------------------------------------------------------
+
+let lastScrollNav = 0;
+window.addEventListener(
+  "wheel",
+  (e) => {
+    if (!$("modal-backdrop").hidden || $("view-home").hidden) return;
+    if (Math.abs(e.deltaY) < 28) return;
+
+    const now = Date.now();
+    if (now - lastScrollNav < 750) return;
+
+    const routes = ["#/", "#/architecture", "#/sandbox"];
+    const curHash = location.hash || "#/";
+    const idx = routes.indexOf(curHash);
+    if (idx === -1) return;
+
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 12;
+    const atTop = window.scrollY <= 12;
+
+    if (e.deltaY > 0 && atBottom && idx < routes.length - 1) {
+      lastScrollNav = now;
+      setHash(routes[idx + 1]);
+    } else if (e.deltaY < 0 && atTop && idx > 0) {
+      lastScrollNav = now;
+      setHash(routes[idx - 1]);
+    }
+  },
+  { passive: true }
+);
