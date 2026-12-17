@@ -129,15 +129,15 @@ a {
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 18px;
   letter-spacing: -0.02em;
 }
 
 .brand-mark {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   color: var(--accent);
 }
 
