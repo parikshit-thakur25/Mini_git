@@ -1,14 +1,14 @@
 :root {
-  --bg: #07040f;
-  --surface: #0c0818;
-  --raised: #130e24;
-  --line: #231b38;
-  --line-strong: #342852;
+  --bg: #000000;
+  --surface: #070709;
+  --raised: #0f0f13;
+  --line: #1f1f26;
+  --line-strong: #2e2e38;
   --text: #f4f4f5;
   --muted: #a1a1aa;
   --subtle: #71717a;
 
-  /* Refined Muted Dark Accents */
+  /* Refined Muted Dark Accents (non-neon on AMOLED #000000) */
   --accent: #d94668;
   --accent-strong: #be123c;
   --accent-soft: rgba(217, 70, 104, 0.1);
@@ -34,11 +34,11 @@
 }
 
 :root[data-theme="light"] {
-  --bg: #faf8ff;
+  --bg: #fafafa;
   --surface: #ffffff;
-  --raised: #f3effc;
-  --line: #e4ddf5;
-  --line-strong: #d0c4eb;
+  --raised: #f4f4f5;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
   --text: #18181b;
   --muted: #52525b;
   --subtle: #71717a;
@@ -70,10 +70,6 @@
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(139, 92, 246, 0.16), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 88% 88%, rgba(168, 85, 247, 0.1), transparent 65%);
-  background-attachment: fixed;
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -83,9 +79,6 @@ body {
 
 :root[data-theme="light"] body {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(139, 92, 246, 0.08), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 88% 88%, rgba(168, 85, 247, 0.05), transparent 65%);
 }
 
 #bgCrystals {
