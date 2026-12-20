@@ -1111,7 +1111,7 @@ if (ghImportBtn) {
 }
 
 // ---------------------------------------------------------------------------
-// Live Geometric Crystal Vector Background
+// Live Purple Mesh Network Background
 // ---------------------------------------------------------------------------
 
 function initCrystalBg() {
@@ -1119,11 +1119,12 @@ function initCrystalBg() {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
 
-  const COLS = 9;
-  const ROWS = 6;
   let nodes = [];
   let w = 0;
   let h = 0;
+  const pointer = { x: -9999, y: -9999 };
+  const MAX_DIST = 165;
+  const POINTER_DIST = 200;
 
   function buildMesh() {
     const dpr = window.devicePixelRatio || 1;
@@ -1133,29 +1134,32 @@ function initCrystalBg() {
     canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const count = Math.min(90, Math.max(42, Math.floor((w * h) / 18000)));
     nodes = [];
-    for (let r = 0; r <= ROWS; r++) {
-      for (let c = 0; c <= COLS; c++) {
-        const bx = (c / COLS) * w;
-        const by = (r / ROWS) * h;
-        const edge = r === 0 || r === ROWS || c === 0 || c === COLS;
-        nodes.push({
-          bx,
-          by,
-          x: bx,
-          y: by,
-          ox: edge ? 0 : (Math.random() - 0.5) * (w / COLS) * 0.55,
-          oy: edge ? 0 : (Math.random() - 0.5) * (h / ROWS) * 0.55,
-          phase: Math.random() * Math.PI * 2,
-          speed: 0.006 + Math.random() * 0.008,
-          tint: (r + c) % 3,
-        });
-      }
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.18 + Math.random() * 0.28;
+      nodes.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 1.3 + Math.random() * 1.6,
+        phase: Math.random() * Math.PI * 2,
+      });
     }
   }
 
   buildMesh();
   window.addEventListener("resize", buildMesh);
+  window.addEventListener("mousemove", (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+  }, { passive: true });
+  window.addEventListener("mouseleave", () => {
+    pointer.x = -9999;
+    pointer.y = -9999;
+  });
 
   let t = 0;
   function render() {
@@ -1163,46 +1167,60 @@ function initCrystalBg() {
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
 
     for (const n of nodes) {
-      n.x = n.bx + n.ox + Math.sin(t * n.speed + n.phase) * (n.ox ? 10 : 0);
-      n.y = n.by + n.oy + Math.cos(t * n.speed + n.phase) * (n.oy ? 10 : 0);
+      n.x += n.vx;
+      n.y += n.vy;
+      if (n.x < -20) n.x = w + 20;
+      else if (n.x > w + 20) n.x = -20;
+      if (n.y < -20) n.y = h + 20;
+      else if (n.y > h + 20) n.y = -20;
     }
 
-    const stride = COLS + 1;
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const i = r * stride + c;
-        const p1 = nodes[i];
-        const p2 = nodes[i + 1];
-        const p3 = nodes[i + stride];
-        const p4 = nodes[i + stride + 1];
-
-        const tris = (r + c) % 2 === 0 ? [[p1, p2, p3], [p2, p4, p3]] : [[p1, p2, p4], [p1, p4, p3]];
-        tris.forEach((tri, idx) => {
-          const shimmer = 0.5 + 0.5 * Math.sin(t * 0.012 + (r * 0.7 + c * 0.5 + idx));
+    // Draw mesh edges between nearby nodes
+    ctx.lineWidth = 0.85;
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < MAX_DIST) {
+          const alpha = (1 - dist / MAX_DIST);
+          ctx.strokeStyle = isLight
+            ? `rgba(124, 58, 237, ${(alpha * 0.18).toFixed(3)})`
+            : `rgba(168, 85, 247, ${(alpha * 0.28).toFixed(3)})`;
           ctx.beginPath();
-          ctx.moveTo(tri[0].x, tri[0].y);
-          ctx.lineTo(tri[1].x, tri[1].y);
-          ctx.lineTo(tri[2].x, tri[2].y);
-          ctx.closePath();
-
-          if (isLight) {
-            ctx.fillStyle =
-              (r + c + idx) % 2 === 0
-                ? `rgba(217, 70, 104, ${0.025 + shimmer * 0.03})`
-                : `rgba(78, 168, 158, ${0.018 + shimmer * 0.022})`;
-            ctx.strokeStyle = `rgba(24, 24, 27, 0.06)`;
-          } else {
-            ctx.fillStyle =
-              (r + c + idx) % 2 === 0
-                ? `rgba(136, 19, 55, ${0.05 + shimmer * 0.07})`
-                : `rgba(217, 70, 104, ${0.02 + shimmer * 0.045})`;
-            ctx.strokeStyle = `rgba(217, 70, 104, ${0.06 + shimmer * 0.05})`;
-          }
-          ctx.lineWidth = 0.8;
-          ctx.fill();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
           ctx.stroke();
-        });
+        }
       }
+
+      // Connect nearby nodes to cursor for interactive mesh feel
+      const pdx = a.x - pointer.x;
+      const pdy = a.y - pointer.y;
+      const pdist = Math.hypot(pdx, pdy);
+      if (pdist < POINTER_DIST) {
+        const palpha = (1 - pdist / POINTER_DIST);
+        ctx.strokeStyle = isLight
+          ? `rgba(139, 92, 246, ${(palpha * 0.28).toFixed(3)})`
+          : `rgba(192, 132, 252, ${(palpha * 0.42).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(pointer.x, pointer.y);
+        ctx.stroke();
+      }
+    }
+
+    // Draw glowing purple mesh nodes
+    for (const n of nodes) {
+      const pulse = 0.65 + 0.35 * Math.sin(t * 0.025 + n.phase);
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = isLight
+        ? `rgba(124, 58, 237, ${(0.35 * pulse).toFixed(3)})`
+        : `rgba(192, 132, 252, ${(0.55 * pulse).toFixed(3)})`;
+      ctx.fill();
     }
 
     t++;
