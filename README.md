@@ -1,4 +1,4 @@
-# MiniGit v2.0
+# MiniGit v3.0
 
 An independently implemented, pure-Python miniature version-control system inspired by Git, paired with a live interactive web UI (**[minigit.parikshit07.tech](https://minigit.parikshit07.tech)**).
 
@@ -55,11 +55,27 @@ flowchart LR
 
 ---
 
-### Version 3.0 — Remote Version Control System (Upcoming)
+### Version 3.0 — Remote Version Control System (Completed)
 
-- [ ] Remote configuration (`remote`), `clone`, `fetch`, `push`, `pull`
-- [ ] Remote branch tracking & object transfer protocol
-- [ ] Divergent history synchronization, authentication & network error recovery
+- [x] Remote repository configuration (`remote add`, `remove`, `set-url`, `-v`, `ls-remote`)
+- [x] Repository cloning (`clone`), `fetch`, `pull`, and `push` (`-f`, `-u`)
+- [x] Remote-tracking branches (`refs/remotes/<remote>/<branch>`) & upstream branch config
+- [x] Object bundle transfer with SHA-1 integrity verification over local & HTTP transports
+- [x] FastAPI remote protocol endpoints (`/api/remote/{repo}/info`, `/refs`, `/fetch`, `/push`)
+- [x] Bearer token authentication, remote repository validation & network error handling
+- [x] Divergent history detection (non-fast-forward push rejection + 3-way merge / conflict handling on pull)
+
+```mermaid
+sequenceDiagram
+    participant Local as Local Repo
+    participant HTTP as FastAPI Remote (/api/remote/repo)
+    Local->>HTTP: GET /info + /refs (Bearer token)
+    HTTP-->>Local: Remote refs (HEAD, branches, tags)
+    Local->>HTTP: POST /fetch (want OIDs, have OIDs)
+    HTTP-->>Local: Missing object bundle (base64 + SHA-1 verified)
+    Local->>HTTP: POST /push (objects + ref updates)
+    HTTP-->>Local: Fast-forward applied or 409 Conflict (divergent)
+```
 
 ---
 

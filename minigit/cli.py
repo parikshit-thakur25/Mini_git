@@ -112,6 +112,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench = sub.add_parser("benchmark", help="Benchmark commit, gc, and fsck performance")
     p_bench.add_argument("-n", "--commits", type=int, default=20)
 
+    p_remote = sub.add_parser("remote", help="Manage remote repositories")
+    p_remote.add_argument("action", nargs="?", default="list")
+    p_remote.add_argument("name", nargs="?")
+    p_remote.add_argument("url", nargs="?")
+    p_remote.add_argument("-v", "--verbose", action="store_true")
+    p_remote.add_argument("--token", default=None)
+
+    p_ls_rem = sub.add_parser("ls-remote", help="List references in a remote repository")
+    p_ls_rem.add_argument("remote", nargs="?", default="origin")
+    p_ls_rem.add_argument("--token", default=None)
+
+    p_clone = sub.add_parser("clone", help="Clone a remote repository")
+    p_clone.add_argument("url")
+    p_clone.add_argument("dest", nargs="?")
+    p_clone.add_argument("--token", default=None)
+
+    p_fetch = sub.add_parser("fetch", help="Download objects and refs from a remote")
+    p_fetch.add_argument("remote", nargs="?", default="origin")
+
+    p_pull = sub.add_parser("pull", help="Fetch from and merge a remote branch")
+    p_pull.add_argument("remote", nargs="?", default="origin")
+    p_pull.add_argument("branch", nargs="?")
+
+    p_push = sub.add_parser("push", help="Update remote refs along with associated objects")
+    p_push.add_argument("remote", nargs="?", default="origin")
+    p_push.add_argument("branch", nargs="?")
+    p_push.add_argument("-f", "--force", action="store_true")
+    p_push.add_argument("-u", "--set-upstream", action="store_true")
+
     sub.add_parser("status", help="Show working tree status")
 
     p_log = sub.add_parser("log", help="Show commit history")
@@ -137,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "init":
             repo = Repository.init(args.path)
             print(f"Initialized empty Mini Git repository in {repo.git_dir}")
+            return 0
+
+        if args.command == "clone":
+            dest = args.dest or args.url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".minigit") or "repo"
+            repo = Repository.clone(args.url, dest, token=args.token)
+            print(f"Cloned into '{repo.worktree}'")
             return 0
 
         repo = Repository.find()
@@ -409,6 +444,56 @@ def main(argv: list[str] | None = None) -> int:
                 f"gc={res['gc_ms']}ms, fsck={res['fsck_ms']}ms | "
                 f"storage {res['before_bytes']}B -> {res['after_bytes']}B "
                 f"(ratio {res['compression_ratio']}, {res['deltas']} deltas)"
+            )
+
+        elif args.command == "remote":
+            if args.action in ("list", "-v") and args.name is None:
+                for rname, rurl in repo.list_remotes().items():
+                    print(f"{rname}\t{rurl}" if args.verbose or args.action == "-v" else rname)
+            elif args.action == "add":
+                if not args.name or not args.url:
+                    raise ValueError("usage: minigit remote add <name> <url>")
+                repo.add_remote(args.name, args.url, token=args.token)
+                print(f"Added remote '{args.name}' -> {args.url}")
+            elif args.action in ("remove", "rm"):
+                if not args.name:
+                    raise ValueError("usage: minigit remote remove <name>")
+                repo.remove_remote(args.name)
+                print(f"Removed remote '{args.name}'")
+            elif args.action == "set-url":
+                if not args.name or not args.url:
+                    raise ValueError("usage: minigit remote set-url <name> <url>")
+                repo.set_remote_url(args.name, args.url, token=args.token)
+                print(f"Updated remote '{args.name}' -> {args.url}")
+            else:
+                raise ValueError(f"Unknown remote action: {args.action}")
+
+        elif args.command == "ls-remote":
+            for ref, oid in sorted(repo.ls_remote(args.remote, token=args.token).items()):
+                print(f"{oid}\t{ref}")
+
+        elif args.command == "fetch":
+            res = repo.fetch(args.remote)
+            print(f"Fetched {res['received']} object(s) from '{res['remote']}'")
+
+        elif args.command == "pull":
+            res = repo.pull(args.remote, branch=args.branch)
+            if res["status"] == "conflict":
+                for p in res["conflicts"]:
+                    print(f"CONFLICT (content): Merge conflict in {p}")
+                return 1
+            print(f"Pull ({res['status']}): {res['oid'][:7]} ({res.get('received', 0)} object(s) fetched)")
+
+        elif args.command == "push":
+            res = repo.push(
+                args.remote,
+                branch=args.branch,
+                force=args.force,
+                set_upstream=args.set_upstream,
+            )
+            print(
+                f"Pushed {res['branch']} -> {res['remote']}/{res['branch']} "
+                f"({res['oid'][:7]}, {res['pushed_objects']} object(s))"
             )
 
     except Exception as exc:

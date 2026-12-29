@@ -30,6 +30,11 @@ from .objects import (
     serialize_tree,
 )
 from .pack import pack_dir, write_packfile
+from .remote import (
+    collect_missing_objects,
+    make_transport,
+    receive_object_bundle,
+)
 from .refs import (
     ReflogEntry,
     ZERO_OID,
@@ -449,6 +454,202 @@ class Repository:
                 "deltas": gc_stats["deltas"],
                 "fsck_ok": fsck_res["ok"],
             }
+
+    # ------------------------------------------------------------------
+    # Version 3.0: Remotes, Clone, Fetch, Pull, Push
+    # ------------------------------------------------------------------
+
+    def add_remote(self, name: str, url: str, token: str | None = None) -> None:
+        cfg = self.read_config()
+        key = f"remote.{name}.url"
+        if key in cfg:
+            raise ValueError(f"Remote '{name}' already exists")
+        self.set_config(key, url)
+        if token:
+            self.set_config(f"remote.{name}.token", token)
+
+    def remove_remote(self, name: str) -> None:
+        cfg = self.read_config()
+        key = f"remote.{name}.url"
+        if key not in cfg:
+            raise ValueError(f"No such remote: '{name}'")
+        cfg.pop(key, None)
+        cfg.pop(f"remote.{name}.token", None)
+        (self.git_dir / "config.json").write_text(
+            json.dumps(cfg, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def set_remote_url(self, name: str, url: str, token: str | None = None) -> None:
+        cfg = self.read_config()
+        if f"remote.{name}.url" not in cfg:
+            raise ValueError(f"No such remote: '{name}'")
+        self.set_config(f"remote.{name}.url", url)
+        if token is not None:
+            self.set_config(f"remote.{name}.token", token)
+
+    def list_remotes(self) -> dict[str, str]:
+        cfg = self.read_config()
+        remotes: dict[str, str] = {}
+        for k, v in sorted(cfg.items()):
+            if k.startswith("remote.") and k.endswith(".url"):
+                rname = k[len("remote.") : -len(".url")]
+                remotes[rname] = v
+        return remotes
+
+    def _get_transport(self, remote_or_url: str, token: str | None = None):
+        cfg = self.read_config()
+        url = cfg.get(f"remote.{remote_or_url}.url", remote_or_url)
+        tok = token or cfg.get(f"remote.{remote_or_url}.token")
+        return make_transport(url, token=tok)
+
+    def ls_remote(self, remote_or_url: str = "origin", token: str | None = None) -> dict[str, str]:
+        """List references on a remote repository."""
+        transport = self._get_transport(remote_or_url, token=token)
+        return transport.list_refs()
+
+    def fetch(self, remote_name: str = "origin") -> dict:
+        """Fetch objects and remote-tracking refs from `remote_name`."""
+        remotes = self.list_remotes()
+        if remote_name not in remotes:
+            raise ValueError(f"No such remote: '{remote_name}'")
+
+        transport = self._get_transport(remote_name)
+        remote_refs = transport.list_refs()
+
+        want_oids = [
+            oid for ref, oid in remote_refs.items()
+            if ref.startswith("refs/heads/") or ref.startswith("refs/tags/")
+        ]
+        have_oids = sorted(list_all_objects(self.git_dir))
+        bundle = transport.fetch_objects(want_oids, have_oids) if want_oids else []
+        stored = receive_object_bundle(self.git_dir, bundle)
+
+        updated_refs: dict[str, str] = {}
+        for ref, oid in remote_refs.items():
+            if ref.startswith("refs/heads/"):
+                branch = ref[len("refs/heads/") :]
+                tracking_ref = f"refs/remotes/{remote_name}/{branch}"
+                write_ref(self.git_dir, tracking_ref, oid)
+                updated_refs[tracking_ref] = oid
+            elif ref.startswith("refs/tags/"):
+                write_ref(self.git_dir, ref, oid)
+                updated_refs[ref] = oid
+
+        return {"remote": remote_name, "received": stored, "refs": updated_refs}
+
+    def pull(self, remote_name: str = "origin", branch: str | None = None) -> dict:
+        """Fetch from `remote_name` and merge the tracking branch into HEAD."""
+        fetch_res = self.fetch(remote_name)
+        target_branch = branch or current_branch(self.git_dir)
+        if not target_branch:
+            raise ValueError("Cannot pull into detached HEAD without specifying branch")
+
+        tracking_ref = f"refs/remotes/{remote_name}/{target_branch}"
+        remote_oid = read_ref(self.git_dir, tracking_ref)
+        if not remote_oid:
+            raise ValueError(f"Remote branch '{remote_name}/{target_branch}' not found")
+
+        head_oid = resolve_head(self.git_dir)
+        if not head_oid:
+            write_ref(self.git_dir, f"refs/heads/{target_branch}", remote_oid)
+            self.checkout(target_branch)
+            return {
+                "status": "fast-forward",
+                "oid": remote_oid,
+                "conflicts": [],
+                "received": fetch_res["received"],
+            }
+
+        merge_res = self.merge(tracking_ref)
+        merge_res["received"] = fetch_res["received"]
+        return merge_res
+
+    def push(
+        self,
+        remote_name: str = "origin",
+        branch: str | None = None,
+        force: bool = False,
+        set_upstream: bool = False,
+    ) -> dict:
+        """Push local branch commits and objects to `remote_name`."""
+        remotes = self.list_remotes()
+        if remote_name not in remotes:
+            raise ValueError(f"No such remote: '{remote_name}'")
+
+        target_branch = branch or current_branch(self.git_dir)
+        if not target_branch:
+            raise ValueError("Cannot push from detached HEAD without specifying branch")
+
+        local_oid = read_ref(self.git_dir, f"refs/heads/{target_branch}")
+        if not local_oid:
+            raise ValueError(f"Local branch '{target_branch}' has no commits")
+
+        transport = self._get_transport(remote_name)
+        remote_refs = transport.list_refs()
+        remote_have = set(remote_refs.values())
+        bundle = collect_missing_objects(self.git_dir, [local_oid], remote_have)
+
+        res = transport.push_objects(
+            bundle,
+            [{"ref": f"refs/heads/{target_branch}", "new_oid": local_oid}],
+            force=force,
+        )
+
+        tracking_ref = f"refs/remotes/{remote_name}/{target_branch}"
+        write_ref(self.git_dir, tracking_ref, local_oid)
+
+        if set_upstream:
+            self.set_config(f"branch.{target_branch}.remote", remote_name)
+            self.set_config(f"branch.{target_branch}.merge", f"refs/heads/{target_branch}")
+
+        return {
+            "remote": remote_name,
+            "branch": target_branch,
+            "oid": local_oid,
+            "pushed_objects": res.get("stored", len(bundle)),
+        }
+
+    @classmethod
+    def clone(
+        cls,
+        url: str,
+        dest_path: Path | str,
+        remote_name: str = "origin",
+        token: str | None = None,
+    ) -> Repository:
+        """Clone a remote MiniGit repository into `dest_path`."""
+        dest = Path(dest_path).resolve()
+        if dest.exists() and any(dest.iterdir()):
+            raise FileExistsError(f"Destination path already exists and is not empty: {dest}")
+
+        transport = make_transport(url, token=token)
+        transport.validate()
+        remote_refs = transport.list_refs()
+
+        repo = cls.init(dest)
+        repo.add_remote(remote_name, url, token=token)
+        fetch_res = repo.fetch(remote_name)
+
+        head_oid = remote_refs.get("HEAD")
+        default_branch = "main"
+        for ref, oid in remote_refs.items():
+            if ref.startswith("refs/heads/") and oid == head_oid:
+                default_branch = ref[len("refs/heads/") :]
+                break
+
+        if head_oid:
+            write_ref(repo.git_dir, f"refs/heads/{default_branch}", head_oid)
+            repo.checkout(default_branch)
+            repo.set_config(f"branch.{default_branch}.remote", remote_name)
+            repo.set_config(f"branch.{default_branch}.merge", f"refs/heads/{default_branch}")
+        elif fetch_res["refs"]:
+            first_ref, first_oid = next(iter(fetch_res["refs"].items()))
+            if first_ref.startswith(f"refs/remotes/{remote_name}/"):
+                b = first_ref[len(f"refs/remotes/{remote_name}/") :]
+                write_ref(repo.git_dir, f"refs/heads/{b}", first_oid)
+                repo.checkout(b)
+
+        return repo
 
     # ------------------------------------------------------------------
     # Status, Branches, Checkout

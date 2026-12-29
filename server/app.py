@@ -12,7 +12,7 @@ import zipfile
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -21,6 +21,7 @@ from minigit.diff import is_binary_bytes
 from minigit.index import read_index
 from minigit.objects import parse_commit, parse_tree, read_object
 from minigit.refs import current_branch, read_head, resolve_head
+from minigit.remote import LocalTransport, RemoteDivergenceError
 from minigit.repo import Repository
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -54,9 +55,22 @@ class CliRequest(BaseModel):
     command: str
 
 
+class RemoteFetchRequest(BaseModel):
+    want: list[str]
+    have: list[str] = []
+
+
+class RemotePushRequest(BaseModel):
+    objects: list[dict]
+    updates: list[dict]
+    force: bool = False
+
+
 def get_repos_root() -> Path:
-    DEFAULT_REPOS_DIR.mkdir(parents=True, exist_ok=True)
-    return DEFAULT_REPOS_DIR
+    env_dir = os.environ.get("MINIGIT_REPOS_DIR")
+    root = Path(env_dir) if env_dir else DEFAULT_REPOS_DIR
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 def ensure_seeded() -> Path:
@@ -548,6 +562,64 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
         return {"ok": True, "output": out, "internals": _repo_internals(repo)}
     except Exception as exc:
         return {"ok": False, "output": f"error: {exc}", "internals": _repo_internals(repo)}
+
+
+# ---------------------------------------------------------------------------
+# Version 3.0: Remote Sync HTTP Protocol Endpoints
+# ---------------------------------------------------------------------------
+
+
+def _verify_remote_auth(authorization: str | None) -> None:
+    expected = os.environ.get("MINIGIT_REMOTE_TOKEN")
+    if not expected:
+        return
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing Bearer token")
+    token = authorization[len("Bearer ") :].strip()
+    if token != expected:
+        raise HTTPException(status_code=403, detail="Invalid remote token")
+
+
+@app.get("/api/remote/{name}/info")
+def remote_info(name: str, authorization: str | None = Header(default=None)) -> dict:
+    _verify_remote_auth(authorization)
+    repo = _safe_repo(name)
+    return LocalTransport(repo.worktree).validate()
+
+
+@app.get("/api/remote/{name}/refs")
+def remote_refs(name: str, authorization: str | None = Header(default=None)) -> dict:
+    _verify_remote_auth(authorization)
+    repo = _safe_repo(name)
+    return {"ok": True, "refs": LocalTransport(repo.worktree).list_refs()}
+
+
+@app.post("/api/remote/{name}/fetch")
+def remote_fetch(
+    name: str,
+    body: RemoteFetchRequest,
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _verify_remote_auth(authorization)
+    repo = _safe_repo(name)
+    objs = LocalTransport(repo.worktree).fetch_objects(body.want, body.have)
+    return {"ok": True, "objects": objs}
+
+
+@app.post("/api/remote/{name}/push")
+def remote_push(
+    name: str,
+    body: RemotePushRequest,
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _verify_remote_auth(authorization)
+    repo = _safe_repo(name)
+    try:
+        return LocalTransport(repo.worktree).push_objects(
+            body.objects, body.updates, force=body.force
+        )
+    except RemoteDivergenceError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/download/{platform}")
