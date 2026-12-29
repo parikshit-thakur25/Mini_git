@@ -13,8 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from minigit.diff import is_binary_bytes
@@ -25,7 +24,6 @@ from minigit.remote import LocalTransport, RemoteDivergenceError
 from minigit.repo import Repository
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-WEB_DIR = PROJECT_ROOT / "web"
 _FALLBACK_REPOS = Path("/tmp/minigit-repos") if os.environ.get("VERCEL") else (PROJECT_ROOT / "repos")
 DEFAULT_REPOS_DIR = Path(os.environ.get("MINIGIT_REPOS_DIR", _FALLBACK_REPOS))
 
@@ -659,10 +657,6 @@ def download_cli_bundle(platform: str) -> StreamingResponse:
     )
 
 
-if WEB_DIR.is_dir():
-    app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
-
-
 @app.get("/")
-def serve_index() -> FileResponse:
-    return FileResponse(WEB_DIR / "index.html")
+def api_root() -> dict:
+    return {"service": "minigit", "version": "3.0", "status": "ok"}

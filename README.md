@@ -1,12 +1,6 @@
 # MiniGit v3.0
 
-An independently implemented, pure-Python miniature version-control system inspired by Git, paired with a live interactive web UI (**[minigit.parikshit07.tech](https://minigit.parikshit07.tech)**).
-
-<p align="center">
-  <a href="https://minigit.parikshit07.tech" target="_blank">
-    <img src="minigit-ui.png" alt="MiniGit — Git Internals Visible From Disk to Browser" width="100%" />
-  </a>
-</p>
+An independently implemented, pure-Python miniature version-control system inspired by Git, complete with a CLI and FastAPI REST + Remote Sync API.
 
 ## Architecture
 
