@@ -87,10 +87,10 @@ def test_web_api(tmp_path: Path, monkeypatch) -> None:
 
     client = TestClient(server_app.app)
 
-    # Root returns API status JSON
+    # Homepage serves HTML
     res = client.get("/")
     assert res.status_code == 200
-    assert res.json()["service"] == "minigit"
+    assert "minigit" in res.text
 
     # Demo repo is listed
     repos = client.get("/api/repos").json()

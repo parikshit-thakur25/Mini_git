@@ -1,17 +1,15 @@
-# MiniGit v3.0
+# MiniGit v1.0
 
-An independently implemented, pure-Python miniature version-control system inspired by Git, complete with a CLI and FastAPI REST + Remote Sync API.
+An independently implemented, pure-Python miniature version-control system inspired by Git *(Phase 1 — CLI & Core Engine; UI rebuild in progress)*.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    WD["Working Directory"] -->|"minigit add / stash"| IDX[".minigit/index"]
-    IDX -->|"minigit commit / rebase"| OBJ[".minigit/objects (Loose + .pack/.idx)"]
-    OBJ -->|"minigit gc"| PACK["Delta-Compressed Packfile"]
-    OBJ -->|"updates"| REF[".minigit/refs/heads & tags"]
-    HEAD[".minigit/HEAD"] -->|"symbolic or detached"| REF
-    REF -->|"audit trail"| LOGS[".minigit/logs (reflog & stash)"]
+    WD["Working Directory"] -->|"minigit add"| IDX[".minigit/index"]
+    IDX -->|"minigit commit"| OBJ[".minigit/objects (SHA-1 + zlib)"]
+    OBJ -->|"updates"| REF[".minigit/refs/heads/*"]
+    HEAD[".minigit/HEAD"] -->|"symbolic ref"| REF
 ```
 
 ---
@@ -35,41 +33,20 @@ flowchart LR
 
 ---
 
-### Version 2.0 — Advanced Version Control (Completed)
+### Version 2.0 — Advanced Version Control (Upcoming)
 
-- [x] `stash` (`push`, `list`, `apply`, `pop`, `drop`)
-- [x] `tag` (lightweight & annotated `tag` objects)
-- [x] `reflog` (tracks `HEAD`, branches, and stash history)
-- [x] `cherry-pick`, `rebase` (`--continue`, `--abort`), and `merge --abort`
-- [x] `blame` (line-by-line commit attribution) & `bisect` (`start`, `good`, `bad`, `reset`)
-- [x] Detached `HEAD` support & `rev~N` / `rev^` revision resolution
-- [x] Rename detection (exact + similarity-based), binary file detection, and `diff --stat` / `-U`
-- [x] Garbage collection (`gc`), unreachable object detection, binary delta compression & `.pack`/`.idx` packfiles
-- [x] Object database integrity verification (`fsck`), commit DAG visualization (`log --graph`), and `benchmark`
+- [ ] `stash`, `tag`, `reflog`, `cherry-pick`, `rebase`, `blame`, `bisect`
+- [ ] Detached `HEAD` enhancements, rename detection, merge abort
+- [ ] Garbage collection (`gc`), unreachable object detection, delta compression & packfiles
+- [ ] Performance benchmarking & storage optimization
 
 ---
 
-### Version 3.0 — Remote Version Control System (Completed)
+### Version 3.0 — Remote Version Control System (Upcoming)
 
-- [x] Remote repository configuration (`remote add`, `remove`, `set-url`, `-v`, `ls-remote`)
-- [x] Repository cloning (`clone`), `fetch`, `pull`, and `push` (`-f`, `-u`)
-- [x] Remote-tracking branches (`refs/remotes/<remote>/<branch>`) & upstream branch config
-- [x] Object bundle transfer with SHA-1 integrity verification over local & HTTP transports
-- [x] FastAPI remote protocol endpoints (`/api/remote/{repo}/info`, `/refs`, `/fetch`, `/push`)
-- [x] Bearer token authentication, remote repository validation & network error handling
-- [x] Divergent history detection (non-fast-forward push rejection + 3-way merge / conflict handling on pull)
-
-```mermaid
-sequenceDiagram
-    participant Local as Local Repo
-    participant HTTP as FastAPI Remote (/api/remote/repo)
-    Local->>HTTP: GET /info + /refs (Bearer token)
-    HTTP-->>Local: Remote refs (HEAD, branches, tags)
-    Local->>HTTP: POST /fetch (want OIDs, have OIDs)
-    HTTP-->>Local: Missing object bundle (base64 + SHA-1 verified)
-    Local->>HTTP: POST /push (objects + ref updates)
-    HTTP-->>Local: Fast-forward applied or 409 Conflict (divergent)
-```
+- [ ] Remote configuration (`remote`), `clone`, `fetch`, `push`, `pull`
+- [ ] Remote branch tracking & object transfer protocol
+- [ ] Divergent history synchronization, authentication & network error recovery
 
 ---
 

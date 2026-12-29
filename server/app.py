@@ -12,18 +12,19 @@ import zipfile
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from minigit.diff import is_binary_bytes
 from minigit.index import read_index
 from minigit.objects import parse_commit, parse_tree, read_object
 from minigit.refs import current_branch, read_head, resolve_head
-from minigit.remote import LocalTransport, RemoteDivergenceError
 from minigit.repo import Repository
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = PROJECT_ROOT / "web"
 _FALLBACK_REPOS = Path("/tmp/minigit-repos") if os.environ.get("VERCEL") else (PROJECT_ROOT / "repos")
 DEFAULT_REPOS_DIR = Path(os.environ.get("MINIGIT_REPOS_DIR", _FALLBACK_REPOS))
 
@@ -53,22 +54,9 @@ class CliRequest(BaseModel):
     command: str
 
 
-class RemoteFetchRequest(BaseModel):
-    want: list[str]
-    have: list[str] = []
-
-
-class RemotePushRequest(BaseModel):
-    objects: list[dict]
-    updates: list[dict]
-    force: bool = False
-
-
 def get_repos_root() -> Path:
-    env_dir = os.environ.get("MINIGIT_REPOS_DIR")
-    root = Path(env_dir) if env_dir else DEFAULT_REPOS_DIR
-    root.mkdir(parents=True, exist_ok=True)
-    return root
+    DEFAULT_REPOS_DIR.mkdir(parents=True, exist_ok=True)
+    return DEFAULT_REPOS_DIR
 
 
 def ensure_seeded() -> Path:
@@ -417,14 +405,9 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
                 "  touch <file> [content]\n"
                 "  add <file...>\n"
                 "  commit -m \"<message>\"\n"
-                "  log [--oneline | --graph]\n"
+                "  log [--oneline]\n"
                 "  branch [name]\n"
                 "  checkout [-b] <target>\n"
-                "  tag [name] [-d]\n"
-                "  reflog\n"
-                "  stash [push | list | pop]\n"
-                "  blame <file>\n"
-                "  gc | fsck\n"
                 "  cat-file -p <oid>"
             )
         elif cmd == "status":
@@ -468,13 +451,10 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
             oid = repo.commit(msg)
             out = f"[{oid[:7]}] {msg}"
         elif cmd == "log":
-            if "--graph" in args:
-                out = "\n".join(repo.log_graph("HEAD", limit=15)) or "No commits yet."
-            elif "--oneline" in args:
-                commits = repo.log("HEAD", limit=15)
+            commits = repo.log("HEAD", limit=15)
+            if "--oneline" in args:
                 out = "\n".join(f"{c.oid[:7]} {c.message}" for c in commits) or "No commits yet."
             else:
-                commits = repo.log("HEAD", limit=15)
                 out = "\n\n".join(
                     f"commit {c.oid}\nAuthor: {c.author}\n\n    {c.message}" for c in commits
                 ) or "No commits yet."
@@ -505,52 +485,6 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
                 out = "\n".join(f"{e.mode} {e.name} {e.oid[:7]}" for e in parse_tree(data))
             else:
                 out = data.decode("utf-8", errors="replace")
-        elif cmd == "tag":
-            if "-d" in args:
-                tname = next((a for a in args if a != "-d"), None)
-                if not tname:
-                    raise ValueError("usage: tag -d <name>")
-                repo.delete_tag(tname)
-                out = f"Deleted tag '{tname}'"
-            elif args:
-                oid = repo.create_tag(args[0])
-                out = f"Created tag '{args[0]}' -> {oid[:7]}"
-            else:
-                out = "\n".join(repo.tags().keys()) or "No tags yet."
-        elif cmd == "reflog":
-            entries = repo.reflog("HEAD", limit=15)
-            out = "\n".join(
-                f"{e.new_oid[:7]} HEAD@{{{i}}}: {e.message}" for i, e in enumerate(entries)
-            ) or "No reflog entries."
-        elif cmd == "stash":
-            action = args[0] if args else "push"
-            if action == "push":
-                oid = repo.stash_push()
-                out = f"Saved working directory ({oid[:7]})"
-            elif action == "list":
-                out = "\n".join(
-                    f"stash@{{{i}}}: {e.message}" for i, e in enumerate(repo.stash_list())
-                ) or "No stashes."
-            elif action == "pop":
-                oid = repo.stash_pop(0)
-                out = f"Popped stash@{{0}} ({oid[:7]})"
-            else:
-                raise ValueError("usage: stash [push | list | pop]")
-        elif cmd == "blame":
-            if not args:
-                raise ValueError("usage: blame <file>")
-            out = "\n".join(
-                f"{b.oid[:7]} ({b.lineno:>3}) {b.text}" for b in repo.blame(args[0])
-            )
-        elif cmd == "gc":
-            st = repo.gc(prune=True, pack=True)
-            out = (
-                f"gc: packed {st['packed']} objects ({st['deltas']} deltas), "
-                f"pruned {st['pruned']}, {st['before_bytes']}B -> {st['after_bytes']}B"
-            )
-        elif cmd == "fsck":
-            rep = repo.fsck()
-            out = f"fsck checked {rep['checked']} object(s): {'OK' if rep['ok'] else 'FAILED'}"
         else:
             return {
                 "ok": False,
@@ -560,64 +494,6 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
         return {"ok": True, "output": out, "internals": _repo_internals(repo)}
     except Exception as exc:
         return {"ok": False, "output": f"error: {exc}", "internals": _repo_internals(repo)}
-
-
-# ---------------------------------------------------------------------------
-# Version 3.0: Remote Sync HTTP Protocol Endpoints
-# ---------------------------------------------------------------------------
-
-
-def _verify_remote_auth(authorization: str | None) -> None:
-    expected = os.environ.get("MINIGIT_REMOTE_TOKEN")
-    if not expected:
-        return
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing Bearer token")
-    token = authorization[len("Bearer ") :].strip()
-    if token != expected:
-        raise HTTPException(status_code=403, detail="Invalid remote token")
-
-
-@app.get("/api/remote/{name}/info")
-def remote_info(name: str, authorization: str | None = Header(default=None)) -> dict:
-    _verify_remote_auth(authorization)
-    repo = _safe_repo(name)
-    return LocalTransport(repo.worktree).validate()
-
-
-@app.get("/api/remote/{name}/refs")
-def remote_refs(name: str, authorization: str | None = Header(default=None)) -> dict:
-    _verify_remote_auth(authorization)
-    repo = _safe_repo(name)
-    return {"ok": True, "refs": LocalTransport(repo.worktree).list_refs()}
-
-
-@app.post("/api/remote/{name}/fetch")
-def remote_fetch(
-    name: str,
-    body: RemoteFetchRequest,
-    authorization: str | None = Header(default=None),
-) -> dict:
-    _verify_remote_auth(authorization)
-    repo = _safe_repo(name)
-    objs = LocalTransport(repo.worktree).fetch_objects(body.want, body.have)
-    return {"ok": True, "objects": objs}
-
-
-@app.post("/api/remote/{name}/push")
-def remote_push(
-    name: str,
-    body: RemotePushRequest,
-    authorization: str | None = Header(default=None),
-) -> dict:
-    _verify_remote_auth(authorization)
-    repo = _safe_repo(name)
-    try:
-        return LocalTransport(repo.worktree).push_objects(
-            body.objects, body.updates, force=body.force
-        )
-    except RemoteDivergenceError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/download/{platform}")
@@ -657,6 +533,13 @@ def download_cli_bundle(platform: str) -> StreamingResponse:
     )
 
 
+if WEB_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+
 @app.get("/")
-def api_root() -> dict:
-    return {"service": "minigit", "version": "3.0", "status": "ok"}
+def serve_index():
+    index_file = WEB_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
+    return {"service": "minigit", "version": "1.0.0", "status": "api-only"}
