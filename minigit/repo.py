@@ -2,29 +2,45 @@
 
 from __future__ import annotations
 
+import difflib
 import fnmatch
 import json
 import os
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .diff import FileDiff, unified_diff_bytes
+from .diff import FileDiff, build_tree_diffs, format_diff_stat, unified_diff_bytes
 from .index import IndexEntry, read_index, write_index
 from .objects import (
     CommitData,
+    TagData,
     TreeEntry,
     hash_object,
+    list_all_objects,
+    list_loose_objects,
+    object_path,
     parse_commit,
+    parse_tag,
     parse_tree,
     read_object,
     serialize_commit,
+    serialize_tag,
     serialize_tree,
 )
+from .pack import pack_dir, write_packfile
 from .refs import (
+    ReflogEntry,
+    ZERO_OID,
+    append_reflog,
     current_branch,
+    delete_ref,
     list_branches,
+    list_tags,
     read_head,
+    read_ref,
+    read_reflog,
     resolve_head,
     resolve_rev,
     write_head_detached,
@@ -54,6 +70,15 @@ class CommitInfo:
     message: str
 
 
+@dataclass
+class BlameLine:
+    oid: str
+    author: str
+    timestamp: int
+    lineno: int
+    text: str
+
+
 class Repository:
     """Represents a Mini Git repository rooted at `worktree`."""
 
@@ -69,10 +94,34 @@ class Repository:
         git_dir = worktree / ".minigit"
         (git_dir / "objects").mkdir(parents=True, exist_ok=True)
         (git_dir / "refs" / "heads").mkdir(parents=True, exist_ok=True)
+        (git_dir / "refs" / "tags").mkdir(parents=True, exist_ok=True)
         head_file = git_dir / "HEAD"
         if not head_file.exists():
             write_head_symbolic(git_dir, "refs/heads/main")
         return cls(worktree)
+
+    def _default_author(self) -> str:
+        cfg = self.read_config()
+        name = cfg.get("user.name", "Developer")
+        email = cfg.get("user.email", "dev@minigit.local")
+        return f"{name} <{email}>"
+
+    def _record_reflog(
+        self,
+        ref_name: str,
+        old_oid: str | None,
+        new_oid: str,
+        message: str,
+        author: str | None = None,
+    ) -> None:
+        append_reflog(
+            self.git_dir,
+            ref_name,
+            old_oid,
+            new_oid,
+            author or self._default_author(),
+            message,
+        )
 
     @classmethod
     def find(cls, path: Path | str = ".") -> Repository:
@@ -214,10 +263,7 @@ class Repository:
             raise ValueError("Nothing staged to commit")
 
         if author is None:
-            cfg = self.read_config()
-            name = cfg.get("user.name", "Developer")
-            email = cfg.get("user.email", "dev@minigit.local")
-            author = f"{name} <{email}>"
+            author = self._default_author()
 
         tree_oid = self._build_tree_from_index(index)
         merge_head_file = self.git_dir / "MERGE_HEAD"
@@ -254,8 +300,12 @@ class Repository:
         is_sym, target = read_head(self.git_dir)
         if is_sym:
             write_ref(self.git_dir, target, commit_oid)
+            self._record_reflog(target, head_oid, commit_oid, f"commit: {message}", author)
         else:
             write_head_detached(self.git_dir, commit_oid)
+
+        prefix = "commit (initial)" if not head_oid else "commit"
+        self._record_reflog("HEAD", head_oid, commit_oid, f"{prefix}: {message}", author)
 
         return commit_oid
 
@@ -299,6 +349,106 @@ class Repository:
                     queue.append(p)
 
         return history
+
+    def log_graph(self, rev: str = "HEAD", limit: int = 30) -> list[str]:
+        """Render an ASCII commit DAG with branch/tag/HEAD decorations."""
+        commits = self.log(rev, limit=limit)
+        if not commits:
+            return []
+
+        # Map OID -> decorations
+        decos: dict[str, list[str]] = {}
+        head_oid = resolve_head(self.git_dir)
+        cur_branch = current_branch(self.git_dir)
+        if head_oid:
+            label = f"HEAD -> {cur_branch}" if cur_branch else "HEAD"
+            decos.setdefault(head_oid, []).append(label)
+        for bname, boid in list_branches(self.git_dir).items():
+            if bname != cur_branch:
+                decos.setdefault(boid, []).append(bname)
+        for tname, toid in list_tags(self.git_dir).items():
+            resolved = resolve_rev(self.git_dir, tname) or toid
+            decos.setdefault(resolved, []).append(f"tag: {tname}")
+
+        lines: list[str] = []
+        active: list[str] = []
+        for c in commits:
+            if c.oid not in active:
+                active.insert(0, c.oid)
+            col = active.index(c.oid)
+
+            row_chars = ["*" if i == col else "|" for i in range(len(active))]
+            deco_str = f" ({', '.join(decos[c.oid])})" if c.oid in decos else ""
+            lines.append(f"{' '.join(row_chars)} {c.oid[:7]}{deco_str} {c.message}")
+
+            # Replace current slot with first parent, insert additional parents for merges
+            next_active: list[str] = []
+            for i, oid in enumerate(active):
+                if i == col:
+                    for p in c.parents:
+                        if p not in next_active:
+                            next_active.append(p)
+                else:
+                    if oid not in next_active:
+                        next_active.append(oid)
+
+            if len(c.parents) > 1:
+                branch_line = " ".join("|" for _ in range(col))
+                prefix = f"{branch_line} " if branch_line else ""
+                lines.append(f"{prefix}|\\")
+
+            active = next_active
+
+        return lines
+
+    def benchmark(self, commits: int = 20, blob_size: int = 2048) -> dict:
+        """Benchmark add/commit, log, gc packfile compression, and fsck in a temp repo."""
+        import hashlib
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="minigit_bench_") as tmp:
+            bench_repo = Repository.init(tmp)
+            # Build varied non-trivial base content so zlib alone doesn't collapse it
+            lines: list[str] = []
+            while sum(len(l) for l in lines) < blob_size:
+                digest = hashlib.sha1(f"seed-{len(lines)}".encode()).hexdigest()
+                lines.append(f"record_{len(lines):04d} = '{digest}'\n")
+            base_payload = "".join(lines)[:blob_size]
+
+            t0 = time.perf_counter()
+            for i in range(commits):
+                f = Path(tmp) / "bench.txt"
+                f.write_text(f"{base_payload}\nrevision={i}\n", encoding="utf-8")
+                bench_repo.add(["bench.txt"])
+                bench_repo.commit(f"bench commit {i}")
+            commit_ms = (time.perf_counter() - t0) * 1000.0
+
+            t1 = time.perf_counter()
+            _ = bench_repo.log("HEAD", limit=commits)
+            log_ms = (time.perf_counter() - t1) * 1000.0
+
+            t2 = time.perf_counter()
+            gc_stats = bench_repo.gc(prune=True, pack=True)
+            gc_ms = (time.perf_counter() - t2) * 1000.0
+
+            t3 = time.perf_counter()
+            fsck_res = bench_repo.fsck()
+            fsck_ms = (time.perf_counter() - t3) * 1000.0
+
+            before = max(1, gc_stats["before_bytes"])
+            ratio = round(gc_stats["after_bytes"] / before, 3)
+            return {
+                "commits": commits,
+                "commit_ms": round(commit_ms, 2),
+                "log_ms": round(log_ms, 2),
+                "gc_ms": round(gc_ms, 2),
+                "fsck_ms": round(fsck_ms, 2),
+                "before_bytes": gc_stats["before_bytes"],
+                "after_bytes": gc_stats["after_bytes"],
+                "compression_ratio": ratio,
+                "deltas": gc_stats["deltas"],
+                "fsck_ok": fsck_res["ok"],
+            }
 
     # ------------------------------------------------------------------
     # Status, Branches, Checkout
@@ -413,11 +563,21 @@ class Repository:
                 mtime_ns=stat.st_mtime_ns,
             )
 
+        prev_oid = resolve_head(self.git_dir)
+        prev_label = current_branch(self.git_dir) or (prev_oid[:7] if prev_oid else "unborn")
+
         write_index(self.git_dir, new_index)
         if is_branch:
             write_head_symbolic(self.git_dir, f"refs/heads/{target}")
         else:
             write_head_detached(self.git_dir, oid)
+
+        self._record_reflog(
+            "HEAD",
+            prev_oid,
+            oid,
+            f"checkout: moving from {prev_label} to {target}",
+        )
 
         return oid
 
@@ -517,7 +677,12 @@ class Repository:
             write_index(self.git_dir, index)
         return restored
 
-    def working_diff(self, staged: bool = False) -> list[FileDiff]:
+    def working_diff(
+        self,
+        staged: bool = False,
+        detect_renames: bool = True,
+        context: int = 3,
+    ) -> list[FileDiff]:
         """Diff worktree vs index (or index vs HEAD when staged=True)."""
         index = read_index(self.git_dir)
         if staged:
@@ -525,32 +690,31 @@ class Repository:
             head_files = (
                 self.read_tree_flat(self.get_commit(head_oid).tree) if head_oid else {}
             )
-            all_paths = sorted(set(head_files.keys()) | set(index.keys()))
-            diffs: list[FileDiff] = []
-            for p in all_paths:
-                old_oid = head_files[p][1] if p in head_files else None
-                new_oid = index[p].oid if p in index else None
-                if old_oid == new_oid:
-                    continue
-                old_d = read_object(self.git_dir, old_oid)[1] if old_oid else None
-                new_d = read_object(self.git_dir, new_oid)[1] if new_oid else None
-                is_bin, patch = unified_diff_bytes(old_d, new_d, p)
-                st = "added" if old_oid is None else ("deleted" if new_oid is None else "modified")
-                diffs.append(FileDiff(p, st, old_oid, new_oid, is_bin, patch))
-            return diffs
+            old_items = {
+                p: (oid, read_object(self.git_dir, oid)[1])
+                for p, (_, oid) in head_files.items()
+            }
+            new_items = {
+                p: (entry.oid, read_object(self.git_dir, entry.oid)[1])
+                for p, entry in index.items()
+            }
+            return build_tree_diffs(
+                old_items, new_items, detect_renames=detect_renames, context=context
+            )
 
-        diffs = []
-        for p, entry in sorted(index.items()):
-            old_d = read_object(self.git_dir, entry.oid)[1]
+        old_items = {
+            p: (entry.oid, read_object(self.git_dir, entry.oid)[1])
+            for p, entry in index.items()
+        }
+        new_items: dict[str, tuple[str | None, bytes]] = {}
+        for p in index:
             disk = self.worktree / p
-            new_d = disk.read_bytes() if disk.exists() else None
-            if new_d is not None and disk.exists():
-                if self.hash_file(disk, write=False) == entry.oid:
-                    continue
-            is_bin, patch = unified_diff_bytes(old_d, new_d, p)
-            st = "deleted" if new_d is None else "modified"
-            diffs.append(FileDiff(p, st, entry.oid, None, is_bin, patch))
-        return diffs
+            if disk.exists():
+                data = disk.read_bytes()
+                new_items[p] = (None, data)
+        return build_tree_diffs(
+            old_items, new_items, detect_renames=detect_renames, context=context
+        )
 
     def _find_lca(self, oid_a: str, oid_b: str) -> str | None:
         ancestors_a: set[str] = set()
@@ -574,33 +738,14 @@ class Repository:
             q.extend(self.get_commit(cur).parents)
         return None
 
-    def merge(self, branch_or_rev: str) -> dict:
-        """Merge `branch_or_rev` into HEAD (fast-forward or 3-way merge)."""
-        head_oid = resolve_head(self.git_dir)
-        other_oid = resolve_rev(self.git_dir, branch_or_rev)
-        if not head_oid or not other_oid:
-            raise ValueError(f"Cannot resolve branch or revision: {branch_or_rev}")
-        if head_oid == other_oid:
-            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
-
-        lca = self._find_lca(head_oid, other_oid)
-        if not lca:
-            raise ValueError("Refusing to merge unrelated histories")
-        if lca == other_oid:
-            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
-
-        if lca == head_oid:
-            cur_branch = current_branch(self.git_dir)
-            self.checkout(other_oid)
-            if cur_branch:
-                write_ref(self.git_dir, f"refs/heads/{cur_branch}", other_oid)
-                write_head_symbolic(self.git_dir, f"refs/heads/{cur_branch}")
-            return {"status": "fast-forward", "oid": other_oid, "conflicts": []}
-
-        base_files = self.read_tree_flat(self.get_commit(lca).tree)
-        ours_files = self.read_tree_flat(self.get_commit(head_oid).tree)
-        theirs_files = self.read_tree_flat(self.get_commit(other_oid).tree)
-
+    def _three_way_merge_trees(
+        self,
+        base_files: dict[str, tuple[str, str]],
+        ours_files: dict[str, tuple[str, str]],
+        theirs_files: dict[str, tuple[str, str]],
+        theirs_label: str,
+    ) -> tuple[dict[str, IndexEntry], list[str]]:
+        """Apply a 3-way merge to worktree & return (new_index, conflict_paths)."""
         all_paths = sorted(set(base_files) | set(ours_files) | set(theirs_files))
         new_index: dict[str, IndexEntry] = {}
         conflicts: list[str] = []
@@ -612,18 +757,16 @@ class Repository:
             o_oid = o_entry[1] if o_entry else None
             t_oid = t_entry[1] if t_entry else None
 
-            chosen = None
             if o_oid == t_oid or t_oid == b_oid:
                 chosen = o_entry
             elif o_oid == b_oid:
                 chosen = t_entry
             else:
-                # Conflict
                 o_txt = read_object(self.git_dir, o_oid)[1].decode("utf-8", "replace") if o_oid else ""
                 t_txt = read_object(self.git_dir, t_oid)[1].decode("utf-8", "replace") if t_oid else ""
                 merged_txt = (
                     f"<<<<<<< HEAD\n{o_txt.rstrip(chr(10))}\n=======\n"
-                    f"{t_txt.rstrip(chr(10))}\n>>>>>>> {branch_or_rev}\n"
+                    f"{t_txt.rstrip(chr(10))}\n>>>>>>> {theirs_label}\n"
                 ).encode("utf-8")
                 dest = self.worktree / rel
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -647,6 +790,46 @@ class Repository:
             elif dest.exists():
                 dest.unlink()
 
+        return new_index, conflicts
+
+    def merge(self, branch_or_rev: str) -> dict:
+        """Merge `branch_or_rev` into HEAD (fast-forward or 3-way merge)."""
+        head_oid = resolve_head(self.git_dir)
+        other_oid = resolve_rev(self.git_dir, branch_or_rev)
+        if not head_oid or not other_oid:
+            raise ValueError(f"Cannot resolve branch or revision: {branch_or_rev}")
+        if head_oid == other_oid:
+            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
+
+        lca = self._find_lca(head_oid, other_oid)
+        if not lca:
+            raise ValueError("Refusing to merge unrelated histories")
+        if lca == other_oid:
+            return {"status": "up-to-date", "oid": head_oid, "conflicts": []}
+
+        if lca == head_oid:
+            cur_branch = current_branch(self.git_dir)
+            self.checkout(other_oid)
+            if cur_branch:
+                write_ref(self.git_dir, f"refs/heads/{cur_branch}", other_oid)
+                write_head_symbolic(self.git_dir, f"refs/heads/{cur_branch}")
+                self._record_reflog(
+                    f"refs/heads/{cur_branch}",
+                    head_oid,
+                    other_oid,
+                    f"merge {branch_or_rev}: Fast-forward",
+                )
+            return {"status": "fast-forward", "oid": other_oid, "conflicts": []}
+
+        (self.git_dir / "ORIG_HEAD").write_text(f"{head_oid}\n", encoding="utf-8")
+        base_files = self.read_tree_flat(self.get_commit(lca).tree)
+        ours_files = self.read_tree_flat(self.get_commit(head_oid).tree)
+        theirs_files = self.read_tree_flat(self.get_commit(other_oid).tree)
+
+        new_index, conflicts = self._three_way_merge_trees(
+            base_files, ours_files, theirs_files, branch_or_rev
+        )
+
         write_index(self.git_dir, new_index)
         merge_head_file = self.git_dir / "MERGE_HEAD"
         if conflicts:
@@ -655,7 +838,679 @@ class Repository:
 
         merge_head_file.write_text(f"{other_oid}\n", encoding="utf-8")
         commit_oid = self.commit(f"Merge branch '{branch_or_rev}'")
+        orig_head_file = self.git_dir / "ORIG_HEAD"
+        if orig_head_file.exists():
+            orig_head_file.unlink()
         return {"status": "merged", "oid": commit_oid, "conflicts": []}
+
+    def merge_abort(self) -> str:
+        """Abort an in-progress conflicted merge and restore pre-merge state."""
+        merge_head_file = self.git_dir / "MERGE_HEAD"
+        if not merge_head_file.exists():
+            raise ValueError("There is no merge to abort (MERGE_HEAD missing)")
+
+        orig_head_file = self.git_dir / "ORIG_HEAD"
+        target_oid = (
+            orig_head_file.read_text(encoding="utf-8").strip()
+            if orig_head_file.exists()
+            else resolve_head(self.git_dir)
+        )
+        if not target_oid:
+            raise ValueError("Cannot determine pre-merge HEAD")
+
+        cur_branch = current_branch(self.git_dir)
+        self.checkout(target_oid)
+        if cur_branch:
+            write_ref(self.git_dir, f"refs/heads/{cur_branch}", target_oid)
+            write_head_symbolic(self.git_dir, f"refs/heads/{cur_branch}")
+
+        merge_head_file.unlink(missing_ok=True)
+        orig_head_file.unlink(missing_ok=True)
+        return target_oid
+
+    # ------------------------------------------------------------------
+    # Version 2.0: Tags, Reflog, Stash
+    # ------------------------------------------------------------------
+
+    def tags(self) -> dict[str, str]:
+        """Return {tag_name: ref_oid} for all tags."""
+        return list_tags(self.git_dir)
+
+    def create_tag(
+        self,
+        name: str,
+        target: str = "HEAD",
+        message: str | None = None,
+        annotated: bool = False,
+    ) -> str:
+        """Create a lightweight or annotated tag."""
+        if name in list_tags(self.git_dir):
+            raise ValueError(f"Tag '{name}' already exists")
+        target_oid = resolve_rev(self.git_dir, target)
+        if not target_oid:
+            raise ValueError(f"Unknown revision: {target}")
+
+        if annotated or message is not None:
+            tag_obj = TagData(
+                object_oid=target_oid,
+                object_type="commit",
+                tag=name,
+                tagger=self._default_author(),
+                timestamp=int(time.time()),
+                timezone="+0000",
+                message=message or name,
+            )
+            ref_oid = hash_object(
+                self.git_dir, "tag", serialize_tag(tag_obj), write=True
+            )
+        else:
+            ref_oid = target_oid
+
+        write_ref(self.git_dir, f"refs/tags/{name}", ref_oid)
+        return ref_oid
+
+    def delete_tag(self, name: str) -> None:
+        if not delete_ref(self.git_dir, f"refs/tags/{name}"):
+            raise ValueError(f"Tag '{name}' not found")
+
+    def reflog(self, ref: str = "HEAD", limit: int = 30) -> list[ReflogEntry]:
+        """Return reflog entries newest-first for HEAD or a branch ref."""
+        ref_name = ref
+        if ref != "HEAD" and not ref.startswith("refs/"):
+            ref_name = f"refs/heads/{ref}"
+        return read_reflog(self.git_dir, ref_name)[:limit]
+
+    def _rewrite_stash_log(self, entries: list[ReflogEntry]) -> None:
+        """Persist stash reflog entries (input in newest-first order)."""
+        log_path = self.git_dir / "logs" / "refs" / "stash"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if not entries:
+            log_path.unlink(missing_ok=True)
+            delete_ref(self.git_dir, "refs/stash")
+            return
+        lines = [
+            f"{e.old_oid} {e.new_oid} {e.author} {e.timestamp} {e.timezone}\t{e.message}\n"
+            for e in reversed(entries)
+        ]
+        log_path.write_text("".join(lines), encoding="utf-8")
+        write_ref(self.git_dir, "refs/stash", entries[0].new_oid)
+
+    def stash_push(self, message: str | None = None) -> str:
+        """Save current working tree & index modifications onto the stash stack."""
+        st = self.status()
+        if not (st.staged or st.modified):
+            raise ValueError("No local changes to save")
+
+        head_oid = resolve_head(self.git_dir)
+        if not head_oid:
+            raise ValueError("Cannot stash on an unborn branch")
+
+        # Stage current tracked modifications into a temporary index snapshot
+        index = read_index(self.git_dir)
+        stash_index: dict[str, IndexEntry] = dict(index)
+        for rel_path in list(stash_index.keys()):
+            disk = self.worktree / rel_path
+            if not disk.exists():
+                del stash_index[rel_path]
+            else:
+                stat = disk.stat()
+                oid = self.hash_file(disk, write=True)
+                mode = "100755" if os.access(disk, os.X_OK) else "100644"
+                stash_index[rel_path] = IndexEntry(
+                    path=rel_path,
+                    oid=oid,
+                    mode=mode,
+                    size=stat.st_size,
+                    mtime_ns=stat.st_mtime_ns,
+                )
+
+        tree_oid = self._build_tree_from_index(stash_index)
+        branch = current_branch(self.git_dir) or f"detached at {head_oid[:7]}"
+        msg = message or f"WIP on {branch}: {head_oid[:7]}"
+        author = self._default_author()
+        stash_commit = CommitData(
+            tree=tree_oid,
+            parents=[head_oid],
+            author=author,
+            timestamp=int(time.time()),
+            timezone="+0000",
+            message=msg,
+        )
+        stash_oid = hash_object(
+            self.git_dir, "commit", serialize_commit(stash_commit), write=True
+        )
+
+        prev_stash = read_ref(self.git_dir, "refs/stash")
+        write_ref(self.git_dir, "refs/stash", stash_oid)
+        self._record_reflog("refs/stash", prev_stash, stash_oid, msg, author)
+
+        # Restore working tree & index to HEAD
+        cur_branch = current_branch(self.git_dir)
+        self.checkout(head_oid)
+        if cur_branch:
+            write_head_symbolic(self.git_dir, f"refs/heads/{cur_branch}")
+
+        return stash_oid
+
+    def stash_list(self) -> list[ReflogEntry]:
+        """Return stash entries newest-first (stash@{0} is index 0)."""
+        return read_reflog(self.git_dir, "refs/stash")
+
+    def stash_apply(self, index_num: int = 0) -> str:
+        """Apply stash@{index_num} onto the current working tree."""
+        entries = self.stash_list()
+        if index_num < 0 or index_num >= len(entries):
+            raise ValueError(f"stash@{{{index_num}}} does not exist")
+
+        stash_oid = entries[index_num].new_oid
+        stash_commit = self.get_commit(stash_oid)
+        stash_files = self.read_tree_flat(stash_commit.tree)
+
+        base_files: dict[str, tuple[str, str]] = {}
+        if stash_commit.parents:
+            base_files = self.read_tree_flat(self.get_commit(stash_commit.parents[0]).tree)
+
+        cur_index = read_index(self.git_dir)
+        for rel, (mode, blob_oid) in stash_files.items():
+            base_oid = base_files[rel][1] if rel in base_files else None
+            if base_oid == blob_oid:
+                continue
+            data = read_object(self.git_dir, blob_oid)[1]
+            dest = self.worktree / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+        for rel in base_files:
+            if rel not in stash_files and rel in cur_index:
+                dest = self.worktree / rel
+                if dest.exists():
+                    dest.unlink()
+
+        return stash_oid
+
+    def stash_drop(self, index_num: int = 0) -> str:
+        """Remove stash@{index_num} from the stash stack."""
+        entries = self.stash_list()
+        if index_num < 0 or index_num >= len(entries):
+            raise ValueError(f"stash@{{{index_num}}} does not exist")
+        dropped = entries.pop(index_num)
+        self._rewrite_stash_log(entries)
+        return dropped.new_oid
+
+    def stash_pop(self, index_num: int = 0) -> str:
+        """Apply stash@{index_num} and drop it from the stash stack."""
+        oid = self.stash_apply(index_num)
+        self.stash_drop(index_num)
+        return oid
+
+    # ------------------------------------------------------------------
+    # Version 2.0: Cherry-pick, Rebase, Blame, Bisect
+    # ------------------------------------------------------------------
+
+    def _apply_commit_onto_head(self, target_oid: str) -> tuple[str | None, list[str]]:
+        """Replay a single commit onto HEAD using 3-way merge against its first parent."""
+        head_oid = resolve_head(self.git_dir)
+        if not head_oid:
+            raise ValueError("Cannot replay commits onto an unborn branch")
+
+        target_commit = self.get_commit(target_oid)
+        base_files: dict[str, tuple[str, str]] = {}
+        if target_commit.parents:
+            base_files = self.read_tree_flat(self.get_commit(target_commit.parents[0]).tree)
+
+        ours_files = self.read_tree_flat(self.get_commit(head_oid).tree)
+        theirs_files = self.read_tree_flat(target_commit.tree)
+
+        new_index, conflicts = self._three_way_merge_trees(
+            base_files, ours_files, theirs_files, target_oid[:7]
+        )
+        write_index(self.git_dir, new_index)
+
+        if conflicts:
+            return None, conflicts
+
+        new_oid = self.commit(target_commit.message, author=target_commit.author)
+        return new_oid, []
+
+    def cherry_pick(self, rev: str) -> dict:
+        """Apply the changes introduced by `rev` as a new commit on HEAD."""
+        target_oid = resolve_rev(self.git_dir, rev)
+        if not target_oid:
+            raise ValueError(f"Unknown revision: {rev}")
+
+        new_oid, conflicts = self._apply_commit_onto_head(target_oid)
+        if conflicts:
+            (self.git_dir / "CHERRY_PICK_HEAD").write_text(f"{target_oid}\n", encoding="utf-8")
+            return {"status": "conflict", "oid": None, "conflicts": conflicts}
+
+        return {"status": "picked", "oid": new_oid, "conflicts": []}
+
+    def _ancestors_set(self, oid: str) -> set[str]:
+        seen: set[str] = set()
+        q = [oid]
+        while q:
+            cur = q.pop(0)
+            if cur in seen:
+                continue
+            seen.add(cur)
+            q.extend(self.get_commit(cur).parents)
+        return seen
+
+    def _finish_rebase(self, state: dict) -> dict:
+        tip_oid = resolve_head(self.git_dir)
+        orig_branch = state.get("orig_branch")
+        orig_head = state.get("orig_head")
+        if orig_branch and tip_oid:
+            write_ref(self.git_dir, f"refs/heads/{orig_branch}", tip_oid)
+            write_head_symbolic(self.git_dir, f"refs/heads/{orig_branch}")
+            self._record_reflog(
+                f"refs/heads/{orig_branch}",
+                orig_head,
+                tip_oid,
+                f"rebase (finish): returning to refs/heads/{orig_branch}",
+            )
+        shutil.rmtree(self.git_dir / "rebase-merge", ignore_errors=True)
+        return {
+            "status": "rebased",
+            "oid": tip_oid,
+            "replayed": state.get("replayed", []),
+            "conflicts": [],
+        }
+
+    def _run_rebase_loop(self, state: dict) -> dict:
+        state_dir = self.git_dir / "rebase-merge"
+        todo: list[str] = state["todo"]
+        while todo:
+            next_oid = todo[0]
+            new_oid, conflicts = self._apply_commit_onto_head(next_oid)
+            if conflicts:
+                state["stopped_sha"] = next_oid
+                (state_dir / "state.json").write_text(
+                    json.dumps(state, indent=2), encoding="utf-8"
+                )
+                return {
+                    "status": "conflict",
+                    "oid": None,
+                    "replayed": state["replayed"],
+                    "conflicts": conflicts,
+                }
+            todo.pop(0)
+            if new_oid:
+                state["replayed"].append(new_oid)
+        return self._finish_rebase(state)
+
+    def rebase(self, upstream: str) -> dict:
+        """Reapply commits on current HEAD on top of `upstream`."""
+        state_dir = self.git_dir / "rebase-merge"
+        if state_dir.exists():
+            raise ValueError("A rebase is already in progress (use --continue or --abort)")
+
+        head_oid = resolve_head(self.git_dir)
+        upstream_oid = resolve_rev(self.git_dir, upstream)
+        if not head_oid or not upstream_oid:
+            raise ValueError(f"Cannot resolve revision: {upstream}")
+
+        upstream_ancestors = self._ancestors_set(upstream_oid)
+        if head_oid in upstream_ancestors:
+            return {"status": "up-to-date", "oid": head_oid, "replayed": [], "conflicts": []}
+
+        # Collect commits from head_oid back to upstream_ancestors (first-parent chain)
+        to_replay: list[str] = []
+        cur: str | None = head_oid
+        while cur and cur not in upstream_ancestors:
+            to_replay.append(cur)
+            parents = self.get_commit(cur).parents
+            cur = parents[0] if parents else None
+        to_replay.reverse()
+
+        orig_branch = current_branch(self.git_dir)
+        state_dir.mkdir(parents=True, exist_ok=True)
+        state = {
+            "orig_head": head_oid,
+            "orig_branch": orig_branch,
+            "onto": upstream_oid,
+            "todo": to_replay,
+            "replayed": [],
+            "stopped_sha": None,
+        }
+        (state_dir / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+        self.checkout(upstream_oid)
+        return self._run_rebase_loop(state)
+
+    def rebase_continue(self) -> dict:
+        """Continue an in-progress rebase after resolving conflicts."""
+        state_file = self.git_dir / "rebase-merge" / "state.json"
+        if not state_file.exists():
+            raise ValueError("No rebase in progress")
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        stopped = state.get("stopped_sha")
+        if stopped:
+            stopped_commit = self.get_commit(stopped)
+            new_oid = self.commit(stopped_commit.message, author=stopped_commit.author)
+            state["replayed"].append(new_oid)
+            if state["todo"] and state["todo"][0] == stopped:
+                state["todo"].pop(0)
+            state["stopped_sha"] = None
+        return self._run_rebase_loop(state)
+
+    def rebase_abort(self) -> str:
+        """Abort an in-progress rebase and restore original HEAD/branch."""
+        state_dir = self.git_dir / "rebase-merge"
+        state_file = state_dir / "state.json"
+        if not state_file.exists():
+            raise ValueError("No rebase in progress")
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        orig_head = state["orig_head"]
+        orig_branch = state.get("orig_branch")
+        self.checkout(orig_head)
+        if orig_branch:
+            write_ref(self.git_dir, f"refs/heads/{orig_branch}", orig_head)
+            write_head_symbolic(self.git_dir, f"refs/heads/{orig_branch}")
+        shutil.rmtree(state_dir, ignore_errors=True)
+        return orig_head
+
+    def blame(self, file_path: str, rev: str = "HEAD") -> list[BlameLine]:
+        """Annotate each line of `file_path` at `rev` with its introducing commit."""
+        start_oid = resolve_rev(self.git_dir, rev)
+        if not start_oid:
+            raise ValueError(f"Unknown revision: {rev}")
+
+        clean_path = file_path.strip("/")
+        _, target_bytes = self.read_blob_at(start_oid, clean_path)
+        target_lines = target_bytes.decode("utf-8", "replace").splitlines()
+        if not target_lines:
+            return []
+
+        # Walk first-parent chain while file exists
+        chain: list[tuple[CommitInfo, list[str]]] = []
+        cur: str | None = start_oid
+        while cur:
+            c = self.get_commit(cur)
+            flat = self.read_tree_flat(c.tree)
+            if clean_path not in flat:
+                break
+            _, b_data = read_object(self.git_dir, flat[clean_path][1])
+            chain.append((c, b_data.decode("utf-8", "replace").splitlines()))
+            cur = c.parents[0] if c.parents else None
+
+        # Start attribution at oldest commit in chain, propagate forward
+        chain.reverse()
+        oldest_commit, oldest_lines = chain[0]
+        attribs: list[CommitInfo] = [oldest_commit] * len(oldest_lines)
+
+        for idx in range(1, len(chain)):
+            prev_lines = chain[idx - 1][1]
+            curr_commit, curr_lines = chain[idx]
+            new_attribs: list[CommitInfo] = [curr_commit] * len(curr_lines)
+            matcher = difflib.SequenceMatcher(None, prev_lines, curr_lines, autojunk=False)
+            for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+                if tag == "equal":
+                    for k in range(i2 - i1):
+                        new_attribs[j1 + k] = attribs[i1 + k]
+            attribs = new_attribs
+
+        return [
+            BlameLine(
+                oid=attribs[i].oid,
+                author=attribs[i].author,
+                timestamp=attribs[i].timestamp,
+                lineno=i + 1,
+                text=target_lines[i],
+            )
+            for i in range(len(target_lines))
+        ]
+
+    # ------------------------------------------------------------------
+    # Bisect
+    # ------------------------------------------------------------------
+
+    def _bisect_path(self) -> Path:
+        return self.git_dir / "BISECT_STATE.json"
+
+    def _save_bisect_state(self, state: dict) -> None:
+        self._bisect_path().write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+    def _load_bisect_state(self) -> dict:
+        p = self._bisect_path()
+        if not p.exists():
+            raise ValueError("No bisect session in progress (run 'minigit bisect start')")
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    def bisect_start(self, bad_rev: str | None = None, good_rev: str | None = None) -> dict:
+        """Start a bisect session, optionally with initial bad and good revisions."""
+        head_oid = resolve_head(self.git_dir)
+        state = {
+            "orig_head": head_oid,
+            "orig_branch": current_branch(self.git_dir),
+            "bad": None,
+            "good": [],
+            "current": None,
+        }
+        self._save_bisect_state(state)
+        if bad_rev:
+            self.bisect_mark("bad", bad_rev)
+        if good_rev:
+            return self.bisect_mark("good", good_rev)
+        return {"status": "started", "oid": head_oid, "remaining": 0}
+
+    def bisect_mark(self, verdict: str, rev: str = "HEAD") -> dict:
+        """Mark a revision as 'good' or 'bad' and advance binary search."""
+        state = self._load_bisect_state()
+        oid = resolve_rev(self.git_dir, rev)
+        if not oid:
+            raise ValueError(f"Unknown revision: {rev}")
+
+        if verdict == "bad":
+            state["bad"] = oid
+        elif verdict == "good":
+            if oid not in state["good"]:
+                state["good"].append(oid)
+        else:
+            raise ValueError(f"Invalid bisect verdict: {verdict}")
+
+        if not state["bad"] or not state["good"]:
+            self._save_bisect_state(state)
+            return {"status": "waiting", "oid": None, "remaining": 0}
+
+        # Collect candidates in first-parent chain from bad excluding good ancestors
+        excluded: set[str] = set()
+        for g in state["good"]:
+            excluded.update(self._ancestors_set(g))
+
+        candidates: list[str] = []
+        cur: str | None = state["bad"]
+        while cur and cur not in excluded:
+            candidates.append(cur)
+            parents = self.get_commit(cur).parents
+            cur = parents[0] if parents else None
+
+        if not candidates:
+            raise ValueError("No commits left between good and bad revisions")
+
+        if len(candidates) == 1:
+            culprit = candidates[0]
+            state["current"] = culprit
+            self._save_bisect_state(state)
+            self.checkout(culprit)
+            return {"status": "found", "oid": culprit, "remaining": 0}
+
+        # Pick midpoint (oldest->newest order so midpoint splits cleanly)
+        ordered = list(reversed(candidates))
+        mid_oid = ordered[len(ordered) // 2]
+        if mid_oid == state["bad"] and len(ordered) > 1:
+            mid_oid = ordered[len(ordered) // 2 - 1]
+
+        state["current"] = mid_oid
+        self._save_bisect_state(state)
+        self.checkout(mid_oid)
+        return {"status": "step", "oid": mid_oid, "remaining": len(candidates) - 1}
+
+    def bisect_reset(self) -> str | None:
+        """End bisect session and return to original branch/HEAD."""
+        state = self._load_bisect_state()
+        orig_head = state.get("orig_head")
+        orig_branch = state.get("orig_branch")
+        if orig_branch:
+            self.checkout(orig_branch)
+        elif orig_head:
+            self.checkout(orig_head)
+        self._bisect_path().unlink(missing_ok=True)
+        return orig_head
+
+    # ------------------------------------------------------------------
+    # Version 2.0: Unreachable detection, GC, Packfiles, and Fsck
+    # ------------------------------------------------------------------
+
+    def _collect_roots(self) -> list[str]:
+        roots: list[str] = []
+        head_oid = resolve_head(self.git_dir)
+        if head_oid:
+            roots.append(head_oid)
+        roots.extend(list_branches(self.git_dir).values())
+        roots.extend(list_tags(self.git_dir).values())
+        stash_oid = read_ref(self.git_dir, "refs/stash")
+        if stash_oid:
+            roots.append(stash_oid)
+        for entry in read_index(self.git_dir).values():
+            roots.append(entry.oid)
+        for special in ("MERGE_HEAD", "ORIG_HEAD", "CHERRY_PICK_HEAD"):
+            sp = self.git_dir / special
+            if sp.exists():
+                val = sp.read_text(encoding="utf-8").strip()
+                if val:
+                    roots.append(val)
+        return roots
+
+    def reachable_objects(self) -> set[str]:
+        """Return all object OIDs reachable from refs, HEAD, stash, and index."""
+        seen: set[str] = set()
+        queue = self._collect_roots()
+        while queue:
+            oid = queue.pop(0)
+            if not oid or oid in seen:
+                continue
+            seen.add(oid)
+            try:
+                obj_type, data = read_object(self.git_dir, oid)
+            except FileNotFoundError:
+                continue
+            if obj_type == "commit":
+                c = parse_commit(data)
+                if c.tree:
+                    queue.append(c.tree)
+                queue.extend(c.parents)
+            elif obj_type == "tree":
+                for entry in parse_tree(data):
+                    queue.append(entry.oid)
+            elif obj_type == "tag":
+                t = parse_tag(data)
+                if t.object_oid:
+                    queue.append(t.object_oid)
+        return seen
+
+    def unreachable_objects(self) -> set[str]:
+        """Return object OIDs present in the store but not reachable from any root."""
+        return list_all_objects(self.git_dir) - self.reachable_objects()
+
+    def _objects_disk_bytes(self) -> int:
+        obj_root = self.git_dir / "objects"
+        if not obj_root.exists():
+            return 0
+        return sum(p.stat().st_size for p in obj_root.rglob("*") if p.is_file())
+
+    def gc(self, prune: bool = True, pack: bool = True) -> dict:
+        """Prune unreachable objects and pack reachable objects with delta compression."""
+        before_bytes = self._objects_disk_bytes()
+        reachable = sorted(self.reachable_objects())
+        unreachable = sorted(list_all_objects(self.git_dir) - set(reachable))
+
+        pruned = 0
+        if prune:
+            for oid in unreachable:
+                lp = object_path(self.git_dir, oid)
+                if lp.exists():
+                    lp.unlink()
+                    pruned += 1
+
+        pack_stats = {"pack_file": None, "packed": 0, "deltas": 0}
+        if pack and reachable:
+            items: list[tuple[str, str, bytes]] = []
+            for oid in reachable:
+                obj_type, data = read_object(self.git_dir, oid)
+                items.append((oid, obj_type, data))
+
+            # Clear older packfiles before writing the consolidated pack
+            pdir = pack_dir(self.git_dir)
+            if pdir.exists():
+                shutil.rmtree(pdir)
+
+            pack_stats = write_packfile(self.git_dir, items)
+            # Remove now-packed loose objects
+            for oid in reachable:
+                lp = object_path(self.git_dir, oid)
+                if lp.exists():
+                    lp.unlink()
+
+        # Clean empty two-char fan-out directories
+        obj_root = self.git_dir / "objects"
+        if obj_root.exists():
+            for sub in obj_root.iterdir():
+                if sub.is_dir() and len(sub.name) == 2 and not any(sub.iterdir()):
+                    sub.rmdir()
+
+        after_bytes = self._objects_disk_bytes()
+        return {
+            "reachable": len(reachable),
+            "pruned": pruned,
+            "packed": pack_stats["packed"],
+            "deltas": pack_stats["deltas"],
+            "pack_file": pack_stats["pack_file"],
+            "before_bytes": before_bytes,
+            "after_bytes": after_bytes,
+        }
+
+    def fsck(self) -> dict:
+        """Verify SHA-1 integrity and object graph consistency across loose & packed objects."""
+        import hashlib
+
+        all_oids = sorted(list_all_objects(self.git_dir))
+        errors: list[str] = []
+        dangling = sorted(self.unreachable_objects())
+
+        for oid in all_oids:
+            try:
+                obj_type, data = read_object(self.git_dir, oid)
+                header = f"{obj_type} {len(data)}\x00".encode("utf-8")
+                computed = hashlib.sha1(header + data).hexdigest()
+                if computed != oid:
+                    errors.append(f"corrupt sha1 {oid}: computed {computed}")
+                    continue
+
+                if obj_type == "commit":
+                    c = parse_commit(data)
+                    if c.tree and c.tree not in all_oids:
+                        errors.append(f"commit {oid} missing tree {c.tree}")
+                    for p in c.parents:
+                        if p not in all_oids:
+                            errors.append(f"commit {oid} missing parent {p}")
+                elif obj_type == "tree":
+                    for entry in parse_tree(data):
+                        if entry.oid not in all_oids:
+                            errors.append(f"tree {oid} missing entry {entry.oid}")
+                elif obj_type == "tag":
+                    t = parse_tag(data)
+                    if t.object_oid not in all_oids:
+                        errors.append(f"tag {oid} missing target {t.object_oid}")
+            except Exception as exc:
+                errors.append(f"object {oid} unreadable: {exc}")
+
+        return {
+            "ok": len(errors) == 0,
+            "checked": len(all_oids),
+            "errors": errors,
+            "dangling": dangling,
+        }
 
     # ------------------------------------------------------------------
     # Web Browser / Inspection Helpers
@@ -706,45 +1561,46 @@ class Repository:
         _, data = read_object(self.git_dir, blob_oid)
         return blob_oid, data
 
-    def commit_diff(self, rev: str) -> list[FileDiff]:
+    def diff_revs(
+        self,
+        rev_a: str,
+        rev_b: str,
+        detect_renames: bool = True,
+        context: int = 3,
+    ) -> list[FileDiff]:
+        """Diff two revisions `rev_a` and `rev_b` with rename detection."""
+        a_files = self.read_tree_flat(self.get_commit(rev_a).tree)
+        b_files = self.read_tree_flat(self.get_commit(rev_b).tree)
+        old_items = {
+            p: (oid, read_object(self.git_dir, oid)[1]) for p, (_, oid) in a_files.items()
+        }
+        new_items = {
+            p: (oid, read_object(self.git_dir, oid)[1]) for p, (_, oid) in b_files.items()
+        }
+        return build_tree_diffs(
+            old_items, new_items, detect_renames=detect_renames, context=context
+        )
+
+    def commit_diff(
+        self,
+        rev: str,
+        detect_renames: bool = True,
+        context: int = 3,
+    ) -> list[FileDiff]:
         """Compute unified diffs for all files changed in `rev` vs its first parent."""
         commit_info = self.get_commit(rev)
         new_files = self.read_tree_flat(commit_info.tree)
-
         old_files: dict[str, tuple[str, str]] = {}
         if commit_info.parents:
             parent_commit = self.get_commit(commit_info.parents[0])
             old_files = self.read_tree_flat(parent_commit.tree)
 
-        all_paths = sorted(set(old_files.keys()) | set(new_files.keys()))
-        diffs: list[FileDiff] = []
-
-        for path in all_paths:
-            old_oid = old_files[path][1] if path in old_files else None
-            new_oid = new_files[path][1] if path in new_files else None
-            if old_oid == new_oid:
-                continue
-
-            old_data = read_object(self.git_dir, old_oid)[1] if old_oid else None
-            new_data = read_object(self.git_dir, new_oid)[1] if new_oid else None
-            is_bin, patch = unified_diff_bytes(old_data, new_data, path)
-
-            if old_oid is None:
-                status = "added"
-            elif new_oid is None:
-                status = "deleted"
-            else:
-                status = "modified"
-
-            diffs.append(
-                FileDiff(
-                    path=path,
-                    status=status,
-                    old_oid=old_oid,
-                    new_oid=new_oid,
-                    is_binary=is_bin,
-                    patch=patch,
-                )
-            )
-
-        return diffs
+        old_items = {
+            p: (oid, read_object(self.git_dir, oid)[1]) for p, (_, oid) in old_files.items()
+        }
+        new_items = {
+            p: (oid, read_object(self.git_dir, oid)[1]) for p, (_, oid) in new_files.items()
+        }
+        return build_tree_diffs(
+            old_items, new_items, detect_renames=detect_renames, context=context
+        )

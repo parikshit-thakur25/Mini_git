@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-VALID_TYPES = ("blob", "tree", "commit")
+VALID_TYPES = ("blob", "tree", "commit", "tag")
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,17 @@ class CommitData:
     tree: str
     parents: list[str]
     author: str
+    timestamp: int
+    timezone: str
+    message: str
+
+
+@dataclass(frozen=True)
+class TagData:
+    object_oid: str
+    object_type: str
+    tag: str
+    tagger: str
     timestamp: int
     timezone: str
     message: str
@@ -55,21 +66,51 @@ def hash_object(git_dir: Path, obj_type: str, data: bytes, write: bool = True) -
 
 
 def read_object(git_dir: Path, oid: str) -> tuple[str, bytes]:
-    """Read and decompress an object from .minigit/objects, returning (type, data)."""
+    """Read and decompress an object from loose storage or packfiles."""
     path = object_path(git_dir, oid)
-    if not path.exists():
-        raise FileNotFoundError(f"Object not found: {oid}")
+    if path.exists():
+        raw = zlib.decompress(path.read_bytes())
+        nul = raw.index(b"\x00")
+        header = raw[:nul].decode("utf-8")
+        obj_type, size_str = header.split(" ", 1)
+        data = raw[nul + 1 :]
 
-    raw = zlib.decompress(path.read_bytes())
-    nul = raw.index(b"\x00")
-    header = raw[:nul].decode("utf-8")
-    obj_type, size_str = header.split(" ", 1)
-    data = raw[nul + 1 :]
+        if len(data) != int(size_str):
+            raise ValueError(f"Corrupt object {oid}: size mismatch")
 
-    if len(data) != int(size_str):
-        raise ValueError(f"Corrupt object {oid}: size mismatch")
+        return obj_type, data
 
-    return obj_type, data
+    from .pack import read_packed_object
+
+    packed = read_packed_object(git_dir, oid)
+    if packed is not None:
+        return packed
+
+    raise FileNotFoundError(f"Object not found: {oid}")
+
+
+def list_loose_objects(git_dir: Path) -> set[str]:
+    """Return all loose object OIDs in .minigit/objects/."""
+    obj_dir = git_dir / "objects"
+    if not obj_dir.exists():
+        return set()
+    oids: set[str] = set()
+    for sub in obj_dir.iterdir():
+        if sub.is_dir() and len(sub.name) == 2:
+            for item in sub.iterdir():
+                if item.is_file():
+                    oids.add(sub.name + item.name)
+    return oids
+
+
+def list_all_objects(git_dir: Path) -> set[str]:
+    """Return all loose and packed object OIDs."""
+    from .pack import list_pack_indices
+
+    oids = list_loose_objects(git_dir)
+    for _, mapping in list_pack_indices(git_dir):
+        oids.update(mapping.keys())
+    return oids
 
 
 def serialize_tree(entries: list[TreeEntry]) -> bytes:
@@ -143,6 +184,58 @@ def parse_commit(data: bytes) -> CommitData:
         tree=tree,
         parents=parents,
         author=author,
+        timestamp=timestamp,
+        timezone=timezone,
+        message=message.rstrip("\n"),
+    )
+
+
+def serialize_tag(tag: TagData) -> bytes:
+    """Serialize an annotated tag object into Git's tag text format."""
+    lines = [
+        f"object {tag.object_oid}",
+        f"type {tag.object_type}",
+        f"tag {tag.tag}",
+        f"tagger {tag.tagger} {tag.timestamp} {tag.timezone}",
+        "",
+        tag.message.rstrip("\n"),
+    ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def parse_tag(data: bytes) -> TagData:
+    """Parse Git's annotated tag text format into TagData."""
+    text = data.decode("utf-8")
+    header_part, _, message = text.partition("\n\n")
+
+    object_oid = ""
+    object_type = "commit"
+    tag_name = ""
+    tagger = "Unknown <unknown@example.com>"
+    timestamp = 0
+    timezone = "+0000"
+
+    for line in header_part.splitlines():
+        key, _, value = line.partition(" ")
+        if key == "object":
+            object_oid = value.strip()
+        elif key == "type":
+            object_type = value.strip()
+        elif key == "tag":
+            tag_name = value.strip()
+        elif key == "tagger":
+            parts = value.rsplit(" ", 2)
+            if len(parts) == 3:
+                tagger, ts_str, timezone = parts
+                timestamp = int(ts_str)
+            else:
+                tagger = value
+
+    return TagData(
+        object_oid=object_oid,
+        object_type=object_type,
+        tag=tag_name,
+        tagger=tagger,
         timestamp=timestamp,
         timezone=timezone,
         message=message.rstrip("\n"),

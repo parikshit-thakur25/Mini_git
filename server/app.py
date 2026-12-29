@@ -405,9 +405,14 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
                 "  touch <file> [content]\n"
                 "  add <file...>\n"
                 "  commit -m \"<message>\"\n"
-                "  log [--oneline]\n"
+                "  log [--oneline | --graph]\n"
                 "  branch [name]\n"
                 "  checkout [-b] <target>\n"
+                "  tag [name] [-d]\n"
+                "  reflog\n"
+                "  stash [push | list | pop]\n"
+                "  blame <file>\n"
+                "  gc | fsck\n"
                 "  cat-file -p <oid>"
             )
         elif cmd == "status":
@@ -451,10 +456,13 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
             oid = repo.commit(msg)
             out = f"[{oid[:7]}] {msg}"
         elif cmd == "log":
-            commits = repo.log("HEAD", limit=15)
-            if "--oneline" in args:
+            if "--graph" in args:
+                out = "\n".join(repo.log_graph("HEAD", limit=15)) or "No commits yet."
+            elif "--oneline" in args:
+                commits = repo.log("HEAD", limit=15)
                 out = "\n".join(f"{c.oid[:7]} {c.message}" for c in commits) or "No commits yet."
             else:
+                commits = repo.log("HEAD", limit=15)
                 out = "\n\n".join(
                     f"commit {c.oid}\nAuthor: {c.author}\n\n    {c.message}" for c in commits
                 ) or "No commits yet."
@@ -485,6 +493,52 @@ def run_sandbox_cli(name: str, body: CliRequest) -> dict:
                 out = "\n".join(f"{e.mode} {e.name} {e.oid[:7]}" for e in parse_tree(data))
             else:
                 out = data.decode("utf-8", errors="replace")
+        elif cmd == "tag":
+            if "-d" in args:
+                tname = next((a for a in args if a != "-d"), None)
+                if not tname:
+                    raise ValueError("usage: tag -d <name>")
+                repo.delete_tag(tname)
+                out = f"Deleted tag '{tname}'"
+            elif args:
+                oid = repo.create_tag(args[0])
+                out = f"Created tag '{args[0]}' -> {oid[:7]}"
+            else:
+                out = "\n".join(repo.tags().keys()) or "No tags yet."
+        elif cmd == "reflog":
+            entries = repo.reflog("HEAD", limit=15)
+            out = "\n".join(
+                f"{e.new_oid[:7]} HEAD@{{{i}}}: {e.message}" for i, e in enumerate(entries)
+            ) or "No reflog entries."
+        elif cmd == "stash":
+            action = args[0] if args else "push"
+            if action == "push":
+                oid = repo.stash_push()
+                out = f"Saved working directory ({oid[:7]})"
+            elif action == "list":
+                out = "\n".join(
+                    f"stash@{{{i}}}: {e.message}" for i, e in enumerate(repo.stash_list())
+                ) or "No stashes."
+            elif action == "pop":
+                oid = repo.stash_pop(0)
+                out = f"Popped stash@{{0}} ({oid[:7]})"
+            else:
+                raise ValueError("usage: stash [push | list | pop]")
+        elif cmd == "blame":
+            if not args:
+                raise ValueError("usage: blame <file>")
+            out = "\n".join(
+                f"{b.oid[:7]} ({b.lineno:>3}) {b.text}" for b in repo.blame(args[0])
+            )
+        elif cmd == "gc":
+            st = repo.gc(prune=True, pack=True)
+            out = (
+                f"gc: packed {st['packed']} objects ({st['deltas']} deltas), "
+                f"pruned {st['pruned']}, {st['before_bytes']}B -> {st['after_bytes']}B"
+            )
+        elif cmd == "fsck":
+            rep = repo.fsck()
+            out = f"fsck checked {rep['checked']} object(s): {'OK' if rep['ok'] else 'FAILED'}"
         else:
             return {
                 "ok": False,

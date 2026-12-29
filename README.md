@@ -1,10 +1,10 @@
-# MiniGit v1.0
+# MiniGit v2.0
 
 An independently implemented, pure-Python miniature version-control system inspired by Git, paired with a live interactive web UI (**[minigit.parikshit07.tech](https://minigit.parikshit07.tech)**).
 
 <p align="center">
   <a href="https://minigit.parikshit07.tech" target="_blank">
-    <img src="minigit-ui.png" alt="MiniGit v1.0 — Git Internals Visible From Disk to Browser" width="100%" />
+    <img src="minigit-ui.png" alt="MiniGit — Git Internals Visible From Disk to Browser" width="100%" />
   </a>
 </p>
 
@@ -12,10 +12,12 @@ An independently implemented, pure-Python miniature version-control system inspi
 
 ```mermaid
 flowchart LR
-    WD["Working Directory"] -->|"minigit add"| IDX[".minigit/index"]
-    IDX -->|"minigit commit"| OBJ[".minigit/objects (SHA-1 + zlib)"]
-    OBJ -->|"updates"| REF[".minigit/refs/heads/*"]
-    HEAD[".minigit/HEAD"] -->|"symbolic ref"| REF
+    WD["Working Directory"] -->|"minigit add / stash"| IDX[".minigit/index"]
+    IDX -->|"minigit commit / rebase"| OBJ[".minigit/objects (Loose + .pack/.idx)"]
+    OBJ -->|"minigit gc"| PACK["Delta-Compressed Packfile"]
+    OBJ -->|"updates"| REF[".minigit/refs/heads & tags"]
+    HEAD[".minigit/HEAD"] -->|"symbolic or detached"| REF
+    REF -->|"audit trail"| LOGS[".minigit/logs (reflog & stash)"]
 ```
 
 ---
@@ -39,12 +41,17 @@ flowchart LR
 
 ---
 
-### Version 2.0 — Advanced Version Control (Upcoming)
+### Version 2.0 — Advanced Version Control (Completed)
 
-- [ ] `stash`, `tag`, `reflog`, `cherry-pick`, `rebase`, `blame`, `bisect`
-- [ ] Detached `HEAD` enhancements, rename detection, merge abort
-- [ ] Garbage collection (`gc`), unreachable object detection, delta compression & packfiles
-- [ ] Performance benchmarking & storage optimization
+- [x] `stash` (`push`, `list`, `apply`, `pop`, `drop`)
+- [x] `tag` (lightweight & annotated `tag` objects)
+- [x] `reflog` (tracks `HEAD`, branches, and stash history)
+- [x] `cherry-pick`, `rebase` (`--continue`, `--abort`), and `merge --abort`
+- [x] `blame` (line-by-line commit attribution) & `bisect` (`start`, `good`, `bad`, `reset`)
+- [x] Detached `HEAD` support & `rev~N` / `rev^` revision resolution
+- [x] Rename detection (exact + similarity-based), binary file detection, and `diff --stat` / `-U`
+- [x] Garbage collection (`gc`), unreachable object detection, binary delta compression & `.pack`/`.idx` packfiles
+- [x] Object database integrity verification (`fsck`), commit DAG visualization (`log --graph`), and `benchmark`
 
 ---
 

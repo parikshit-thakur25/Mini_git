@@ -6,6 +6,8 @@ import argparse
 import sys
 from datetime import datetime, timezone
 
+from .diff import format_diff_stat
+from .refs import resolve_head
 from .repo import Repository
 
 
@@ -50,21 +52,73 @@ def build_parser() -> argparse.ArgumentParser:
     p_show = sub.add_parser("show", help="Show commit metadata and diff")
     p_show.add_argument("rev", nargs="?", default="HEAD")
 
-    p_diff = sub.add_parser("diff", help="Show working tree or staged diff")
+    p_diff = sub.add_parser("diff", help="Show working tree, staged, or revision diff")
+    p_diff.add_argument("revs", nargs="*")
     p_diff.add_argument("--staged", action="store_true")
+    p_diff.add_argument("--stat", action="store_true")
+    p_diff.add_argument("-U", "--unified", type=int, default=3)
+    p_diff.add_argument("--no-renames", action="store_true")
 
     p_switch = sub.add_parser("switch", help="Switch branches")
     p_switch.add_argument("-c", "--create", action="store_true")
     p_switch.add_argument("target")
 
     p_merge = sub.add_parser("merge", help="Merge a branch into HEAD")
-    p_merge.add_argument("branch")
+    p_merge.add_argument("branch", nargs="?")
+    p_merge.add_argument("--abort", action="store_true", help="Abort in-progress merge")
+
+    p_tag = sub.add_parser("tag", help="List, create, or delete tags")
+    p_tag.add_argument("name", nargs="?")
+    p_tag.add_argument("target", nargs="?", default="HEAD")
+    p_tag.add_argument("-a", "--annotated", action="store_true")
+    p_tag.add_argument("-m", "--message", default=None)
+    p_tag.add_argument("-d", "--delete", action="store_true")
+
+    p_reflog = sub.add_parser("reflog", help="Show reference log")
+    p_reflog.add_argument("ref", nargs="?", default="HEAD")
+    p_reflog.add_argument("-n", "--limit", type=int, default=30)
+
+    p_stash = sub.add_parser("stash", help="Stash working directory changes")
+    p_stash.add_argument(
+        "action",
+        nargs="?",
+        default="push",
+        choices=["push", "list", "pop", "apply", "drop"],
+    )
+    p_stash.add_argument("index", nargs="?", type=int, default=0)
+    p_stash.add_argument("-m", "--message", default=None)
+
+    p_cp = sub.add_parser("cherry-pick", help="Apply a commit onto HEAD")
+    p_cp.add_argument("rev")
+
+    p_rebase = sub.add_parser("rebase", help="Reapply commits on top of another base")
+    p_rebase.add_argument("upstream", nargs="?")
+    p_rebase.add_argument("--continue", dest="cont", action="store_true")
+    p_rebase.add_argument("--abort", action="store_true")
+
+    p_blame = sub.add_parser("blame", help="Show what revision and author last modified each line")
+    p_blame.add_argument("file")
+    p_blame.add_argument("--rev", default="HEAD")
+
+    p_bisect = sub.add_parser("bisect", help="Use binary search to find a regression commit")
+    p_bisect.add_argument("action", choices=["start", "good", "bad", "reset"])
+    p_bisect.add_argument("revs", nargs="*")
+
+    p_gc = sub.add_parser("gc", help="Prune unreachable objects and pack reachable ones")
+    p_gc.add_argument("--no-prune", action="store_true")
+
+    sub.add_parser("fsck", help="Verify object database integrity")
+
+    p_bench = sub.add_parser("benchmark", help="Benchmark commit, gc, and fsck performance")
+    p_bench.add_argument("-n", "--commits", type=int, default=20)
 
     sub.add_parser("status", help="Show working tree status")
 
     p_log = sub.add_parser("log", help="Show commit history")
     p_log.add_argument("rev", nargs="?", default="HEAD")
     p_log.add_argument("-n", "--limit", type=int, default=20)
+    p_log.add_argument("--graph", action="store_true", help="Show ASCII commit graph")
+    p_log.add_argument("--oneline", action="store_true")
 
     p_branch = sub.add_parser("branch", help="List or create branches")
     p_branch.add_argument("name", nargs="?")
@@ -109,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
 
         elif args.command == "status":
             st = repo.status()
-            print(f"On branch {st.branch or '(detached HEAD)'}")
+            if st.branch:
+                print(f"On branch {st.branch}")
+            else:
+                head_oid = resolve_head(repo.git_dir)
+                print(f"HEAD detached at {head_oid[:7] if head_oid else 'unborn'}")
             if st.staged:
                 print("\nChanges to be committed:")
                 for p in st.staged:
@@ -126,15 +184,25 @@ def main(argv: list[str] | None = None) -> int:
                 print("nothing to commit, working tree clean")
 
         elif args.command == "log":
-            commits = repo.log(args.rev, limit=args.limit)
-            if not commits:
-                print("No commits yet.")
-            for c in commits:
-                dt = datetime.fromtimestamp(c.timestamp, tz=timezone.utc)
-                print(f"commit {c.oid}")
-                print(f"Author: {c.author}")
-                print(f"Date:   {dt.strftime('%Y-%m-%d %H:%M:%S UTC')}")
-                print(f"\n    {c.message}\n")
+            if args.graph:
+                lines = repo.log_graph(args.rev, limit=args.limit)
+                if not lines:
+                    print("No commits yet.")
+                for line in lines:
+                    print(line)
+            else:
+                commits = repo.log(args.rev, limit=args.limit)
+                if not commits:
+                    print("No commits yet.")
+                for c in commits:
+                    if args.oneline:
+                        print(f"{c.oid[:7]} {c.message}")
+                    else:
+                        dt = datetime.fromtimestamp(c.timestamp, tz=timezone.utc)
+                        print(f"commit {c.oid}")
+                        print(f"Author: {c.author}")
+                        print(f"Date:   {dt.strftime('%Y-%m-%d %H:%M:%S UTC')}")
+                        print(f"\n    {c.message}\n")
 
         elif args.command == "branch":
             if args.name:
@@ -142,17 +210,28 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Created branch {args.name} at {oid[:7]}")
             else:
                 cur = repo.status().branch
+                if not cur:
+                    head_oid = resolve_head(repo.git_dir)
+                    print(f"* (HEAD detached at {head_oid[:7] if head_oid else 'unborn'})")
                 for name in repo.branches():
                     prefix = "* " if name == cur else "  "
                     print(f"{prefix}{name}")
 
         elif args.command == "checkout":
             oid = repo.checkout(args.target, create=args.create)
-            print(f"Switched to {args.target} ({oid[:7]})")
+            cur = repo.status().branch
+            if cur:
+                print(f"Switched to branch '{cur}' ({oid[:7]})")
+            else:
+                print(f"Note: switching to '{args.target}'. You are in 'detached HEAD' state at {oid[:7]}.")
 
         elif args.command == "switch":
             oid = repo.checkout(args.target, create=args.create)
-            print(f"Switched to {args.target} ({oid[:7]})")
+            cur = repo.status().branch
+            if cur:
+                print(f"Switched to branch '{cur}' ({oid[:7]})")
+            else:
+                print(f"Note: switching to '{args.target}'. You are in 'detached HEAD' state at {oid[:7]}.")
 
         elif args.command == "config":
             if args.key and args.value is not None:
@@ -182,16 +261,155 @@ def main(argv: list[str] | None = None) -> int:
                 print(d.patch)
 
         elif args.command == "diff":
-            for d in repo.working_diff(staged=args.staged):
-                print(d.patch)
+            detect = not args.no_renames
+            if len(args.revs) == 2:
+                diffs = repo.diff_revs(
+                    args.revs[0], args.revs[1], detect_renames=detect, context=args.unified
+                )
+            elif len(args.revs) == 1:
+                diffs = repo.diff_revs(
+                    args.revs[0], "HEAD", detect_renames=detect, context=args.unified
+                )
+            else:
+                diffs = repo.working_diff(
+                    staged=args.staged, detect_renames=detect, context=args.unified
+                )
+            if args.stat:
+                print(format_diff_stat(diffs), end="")
+            else:
+                for d in diffs:
+                    print(d.patch)
 
         elif args.command == "merge":
+            if args.abort:
+                oid = repo.merge_abort()
+                print(f"Merge aborted; HEAD is now at {oid[:7]}")
+                return 0
+            if not args.branch:
+                raise ValueError("Specify a branch to merge or use --abort")
             res = repo.merge(args.branch)
             if res["status"] == "conflict":
                 for p in res["conflicts"]:
                     print(f"CONFLICT (content): Merge conflict in {p}")
                 return 1
             print(f"{res['status']}: {res['oid'][:7]}")
+
+        elif args.command == "tag":
+            if args.delete:
+                if not args.name:
+                    raise ValueError("Tag name required with -d/--delete")
+                repo.delete_tag(args.name)
+                print(f"Deleted tag '{args.name}'")
+            elif args.name:
+                oid = repo.create_tag(
+                    args.name,
+                    target=args.target,
+                    message=args.message,
+                    annotated=args.annotated,
+                )
+                print(f"Created tag '{args.name}' -> {oid[:7]}")
+            else:
+                for name in repo.tags():
+                    print(name)
+
+        elif args.command == "reflog":
+            entries = repo.reflog(args.ref, limit=args.limit)
+            for idx, entry in enumerate(entries):
+                print(f"{entry.new_oid[:7]} {args.ref}@{{{idx}}}: {entry.message}")
+
+        elif args.command == "stash":
+            if args.action == "push":
+                oid = repo.stash_push(message=args.message)
+                print(f"Saved working directory and index state ({oid[:7]})")
+            elif args.action == "list":
+                for idx, entry in enumerate(repo.stash_list()):
+                    print(f"stash@{{{idx}}}: {entry.message}")
+            elif args.action == "apply":
+                oid = repo.stash_apply(args.index)
+                print(f"Applied stash@{{{args.index}}} ({oid[:7]})")
+            elif args.action == "drop":
+                oid = repo.stash_drop(args.index)
+                print(f"Dropped stash@{{{args.index}}} ({oid[:7]})")
+            elif args.action == "pop":
+                oid = repo.stash_pop(args.index)
+                print(f"Popped stash@{{{args.index}}} ({oid[:7]})")
+
+        elif args.command == "cherry-pick":
+            res = repo.cherry_pick(args.rev)
+            if res["status"] == "conflict":
+                for p in res["conflicts"]:
+                    print(f"CONFLICT (content): cherry-pick conflict in {p}")
+                return 1
+            print(f"[{res['oid'][:7]}] cherry-picked {args.rev}")
+
+        elif args.command == "rebase":
+            if args.abort:
+                oid = repo.rebase_abort()
+                print(f"Rebase aborted; HEAD is back at {oid[:7]}")
+                return 0
+            if args.cont:
+                res = repo.rebase_continue()
+            else:
+                if not args.upstream:
+                    raise ValueError("Specify an upstream branch/commit or --continue/--abort")
+                res = repo.rebase(args.upstream)
+            if res["status"] == "conflict":
+                for p in res["conflicts"]:
+                    print(f"CONFLICT (content): rebase conflict in {p}")
+                return 1
+            print(f"{res['status']}: {res['oid'][:7]} ({len(res['replayed'])} commit(s) replayed)")
+
+        elif args.command == "blame":
+            for bl in repo.blame(args.file, rev=args.rev):
+                print(f"{bl.oid[:7]} ({bl.author:<20} {bl.lineno:>3}) {bl.text}")
+
+        elif args.command == "bisect":
+            if args.action == "start":
+                bad = args.revs[0] if len(args.revs) >= 1 else None
+                good = args.revs[1] if len(args.revs) >= 2 else None
+                res = repo.bisect_start(bad, good)
+            elif args.action in ("good", "bad"):
+                rev = args.revs[0] if args.revs else "HEAD"
+                res = repo.bisect_mark(args.action, rev)
+            else:
+                oid = repo.bisect_reset()
+                print(f"Bisect reset; HEAD is at {oid[:7] if oid else 'unborn'}")
+                return 0
+
+            if res["status"] == "found":
+                c = repo.get_commit(res["oid"])
+                print(f"{res['oid']} is the first bad commit: {c.message}")
+            elif res["status"] == "step":
+                print(f"Bisecting: {res['remaining']} revision(s) left to test -> {res['oid'][:7]}")
+            else:
+                print(f"Bisect {res['status']}")
+
+        elif args.command == "gc":
+            stats = repo.gc(prune=not args.no_prune, pack=True)
+            print(
+                f"gc complete: packed {stats['packed']} objects ({stats['deltas']} deltas), "
+                f"pruned {stats['pruned']} unreachable, "
+                f"{stats['before_bytes']}B -> {stats['after_bytes']}B"
+            )
+
+        elif args.command == "fsck":
+            report = repo.fsck()
+            for d in report["dangling"]:
+                print(f"dangling object {d}")
+            for err in report["errors"]:
+                print(f"error: {err}", file=sys.stderr)
+            print(f"fsck checked {report['checked']} object(s): {'OK' if report['ok'] else 'FAILED'}")
+            return 0 if report["ok"] else 1
+
+        elif args.command == "benchmark":
+            res = repo.benchmark(commits=args.commits)
+            print(
+                f"Benchmark ({res['commits']} commits): "
+                f"commit={res['commit_ms']}ms, log={res['log_ms']}ms, "
+                f"gc={res['gc_ms']}ms, fsck={res['fsck_ms']}ms | "
+                f"storage {res['before_bytes']}B -> {res['after_bytes']}B "
+                f"(ratio {res['compression_ratio']}, {res['deltas']} deltas)"
+            )
 
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
