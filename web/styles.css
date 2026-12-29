@@ -1,9 +1,9 @@
 :root {
   --bg: #000000;
-  --surface: #070709;
-  --raised: #0f0f13;
-  --line: #1f1f26;
-  --line-strong: #2e2e38;
+  --surface: #0a0a0c;
+  --raised: #141417;
+  --line: #222227;
+  --line-strong: #32323a;
   --text: #f4f4f5;
   --muted: #a1a1aa;
   --subtle: #71717a;
@@ -34,9 +34,9 @@
 }
 
 :root[data-theme="light"] {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --raised: #f4f4f5;
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --raised: #efefef;
   --line: #e4e4e7;
   --line-strong: #d4d4d8;
   --text: #18181b;
@@ -81,15 +81,6 @@ body {
   background-color: var(--bg);
 }
 
-#bgCrystals {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: -1;
-  pointer-events: none;
-}
-
 code,
 pre {
   font-family: var(--font-mono);
@@ -105,8 +96,7 @@ a {
   position: sticky;
   top: 0;
   z-index: 30;
-  backdrop-filter: blur(10px);
-  background: transparent;
+  background: var(--bg);
 }
 
 .topbar-inner {
