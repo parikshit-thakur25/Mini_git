@@ -1043,25 +1043,31 @@ async function initSandbox() {
 
   async function execCmd(cmd) {
     const log = $("sandboxLog");
-    const res = await api("/api/repos/hello-minigit/cli", {
-      method: "POST",
-      body: JSON.stringify({ command: cmd }),
-    });
     const entry = document.createElement("div");
     entry.className = "log-entry";
-    entry.innerHTML = `<div class="log-cmd">${esc(cmd)}</div><div class="log-out ${res.ok ? "" : "err"}">${esc(res.output)}</div>`;
-    log.appendChild(entry);
-    log.scrollTop = log.scrollHeight;
-    if (res.internals) {
-      sandboxInternals = res.internals;
-      renderSandboxViz();
+    try {
+      const res = await api("/api/repos/hello-minigit/cli", {
+        method: "POST",
+        body: JSON.stringify({ command: cmd }),
+      });
+      entry.innerHTML = `<div class="log-cmd">${esc(cmd)}</div><div class="log-out ${res.ok ? "" : "err"}">${esc(res.output)}</div>`;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+      if (res.internals) {
+        sandboxInternals = res.internals;
+        renderSandboxViz();
+      }
+    } catch (err) {
+      entry.innerHTML = `<div class="log-cmd">${esc(cmd)}</div><div class="log-out err">error: ${esc(err.message || String(err))}</div>`;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
     }
   }
 
   $("sandboxForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("sandboxInput");
-    const cmd = input.value.trim();
+    const cmd = input.value.trim() || input.placeholder.trim();
     if (!cmd) return;
     input.value = "";
     await execCmd(cmd);
