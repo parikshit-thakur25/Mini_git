@@ -192,6 +192,21 @@
           </div>
         </div>
         </div>
+
+        <div class="arch-flow-strip">
+          <div class="arch-flow-card">
+            <strong>1. Stage &amp; Hash</strong>
+            <p><code>add</code> hashes files with <strong>SHA-1 + zlib</strong> into <code>objects/</code> and records paths in <code>index</code>.</p>
+          </div>
+          <div class="arch-flow-card">
+            <strong>2. Tree &amp; Pack</strong>
+            <p><code>commit</code> writes <strong>binary trees</strong> &amp; parent links; <code>gc</code> delta-packs them into <code>.pack/.idx</code>.</p>
+          </div>
+          <div class="arch-flow-card">
+            <strong>3. Branch &amp; Sync</strong>
+            <p><code>merge</code>, <code>rebase</code>, and <code>push/pull</code> advance <strong>HEAD &amp; remote refs</strong> over HTTP.</p>
+          </div>
+        </div>
         </div>
       </section>
 
