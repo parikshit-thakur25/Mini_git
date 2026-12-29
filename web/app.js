@@ -1043,6 +1043,10 @@ async function initSandbox() {
 
   async function execCmd(cmd) {
     const log = $("sandboxLog");
+    if (cmd.trim().toLowerCase() === "clear") {
+      log.innerHTML = "";
+      return;
+    }
     const entry = document.createElement("div");
     entry.className = "log-entry";
     try {
